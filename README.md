@@ -29,9 +29,11 @@ Use o mesmo comando nas próximas execuções. Ele abre a janela desktop **TMP2 
 
 ### Baixar a voz de narração
 
-Na barra lateral, abra **Modelos** e clique em **Baixar modelo**. A voz **Faber** é para português do Brasil e ocupa cerca de 63 MB. O aplicativo mostra o progresso, verifica a integridade dos arquivos e guarda o modelo em `%LOCALAPPDATA%\TMP2 BR Toolkit\models`. Ao reabrir a aplicação, a voz instalada continua disponível. Para liberar espaço, use **Remover modelo**.
+Na barra lateral, abra **Modelos**, escolha **Faber** ou **Cadu** e clique em **Baixar modelo**. As duas vozes são em português do Brasil e ocupam cerca de 63 MB cada. O aplicativo verifica os arquivos e guarda cada voz em `%LOCALAPPDATA%\TMP2 BR Toolkit\models`.
 
-O download inclui os pesos ONNX, a configuração e a ficha do modelo. [Ficha da voz Faber](https://huggingface.co/rhasspy/piper-voices/blob/0ca208afc2a2ee102b1e961e72e0a7e4907be3d0/pt/pt_BR/faber/medium/MODEL_CARD) · [Documentação de vozes do Piper](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/VOICES.md)
+Para comparar, selecione uma voz instalada e clique em **Ouvir prévia**. As amostras usam a mesma frase e são sintetizadas localmente sem efeitos. Clique em **Usar esta voz** para definir qual modelo gera a narração e a introdução. A escolha é recuperada ao reabrir o aplicativo. Use **Remover modelo** para liberar espaço.
+
+O download inclui os pesos ONNX, a configuração e a ficha do modelo. [Ficha da voz Faber](https://huggingface.co/rhasspy/piper-voices/blob/0ca208afc2a2ee102b1e961e72e0a7e4907be3d0/pt/pt_BR/faber/medium/MODEL_CARD) · [Ficha da voz Cadu](https://huggingface.co/rhasspy/piper-voices/blob/main/pt/pt_BR/cadu/medium/MODEL_CARD) · [Documentação de vozes do Piper](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/VOICES.md)
 
 ### Gerar e ouvir a narração
 

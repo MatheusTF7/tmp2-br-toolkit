@@ -5,6 +5,7 @@ import wave
 from unittest.mock import patch
 
 from tmp2_br_toolkit.narration import (
+    SAMPLE_SCRIPT,
     AudioFormat,
     NarrationGenerator,
     introduction_script,
@@ -53,3 +54,10 @@ class NarrationTests(unittest.TestCase):
         identification = b"\x01vorbis" + bytes(4) + b"\x01" + (44100).to_bytes(4, "little") + bytes(14)
         ogg = b"OggS" + bytes(22) + b"\x01\x1e" + identification
         self.assertEqual(read_audio_format(ogg), AudioFormat("audio/ogg", 44100, 1))
+
+    def test_voice_sample_returns_the_dry_wav_for_the_shared_test_phrase(self):
+        wav = reference_wav(22050, 1)
+        with patch.object(self.generator, "_synthesize_wav", return_value=wav) as synthesize:
+            sample = self.generator.sample()
+        synthesize.assert_called_once_with(SAMPLE_SCRIPT)
+        self.assertEqual(base64.b64decode(sample["audio"]), wav)

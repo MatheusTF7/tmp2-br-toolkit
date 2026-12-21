@@ -280,7 +280,8 @@ generateNarration.addEventListener('click', async () => {
 
     showGeneratedClip(replacementAudio, result.narration);
     if (result.introduction) showGeneratedClip(replacementIntroAudio, result.introduction);
-    narrationStatus.textContent = hasIntro ? 'Narração e introdução prontas para ouvir.' : 'Narração pronta para ouvir.';
+    const clips = hasIntro ? 'Narração e introdução' : 'Narração';
+    narrationStatus.textContent = `${clips} · ${result.voice}`;
   } catch (error) {
     narrationStatus.textContent = error.message;
   } finally {

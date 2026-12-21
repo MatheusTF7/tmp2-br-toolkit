@@ -49,6 +49,29 @@ FABER = VoiceModel(
     ),
 )
 
+CADU = VoiceModel(
+    key="pt_BR-cadu-medium",
+    label="Cadu · Português do Brasil",
+    url=(
+        "https://huggingface.co/rhasspy/piper-voices/resolve/"
+        "0ca208afc2a2ee102b1e961e72e0a7e4907be3d0/pt/pt_BR/cadu/medium"
+    ),
+    files=(
+        ModelFile(
+            "pt_BR-cadu-medium.onnx", 63221984,
+            "d5a662e3f606d5a49dd29ba9ce90c304ae45dd9543f8b0c773bcb0de282499de",
+        ),
+        ModelFile(
+            "pt_BR-cadu-medium.onnx.json", 6256,
+            "28c27ae86debf5e304176c5be533bbb3a483e456f42272eeb7dbfede48dae741",
+        ),
+        ModelFile(
+            "MODEL_CARD", 420,
+            "ccd97b4369f50e6fba3a4fb730643ef2675f87b43c5d22298404c58f8204a375",
+        ),
+    ),
+)
+
 
 class VoiceModelManager:
     def __init__(self, root: Path, model: VoiceModel = FABER):
@@ -77,7 +100,7 @@ class VoiceModelManager:
     def installed_model_path(self) -> Path:
         with self._lock:
             if self._downloading or not self._installed():
-                raise ValueError("Baixe a voz Faber na aba Modelos antes de gerar a narração.")
+                raise ValueError("Baixe esta voz na aba Modelos antes de usá-la.")
             return self.folder / f"{self.model.key}.onnx"
 
     def _status(self) -> dict:
@@ -89,6 +112,7 @@ class VoiceModelManager:
             except OSError:
                 state = "available"
         return {
+            "key": self.model.key,
             "label": self.model.label,
             "total": sum(file.size for file in self.model.files),
             "received": self._received,
@@ -164,3 +188,47 @@ class VoiceModelManager:
             except OSError as failure:
                 self._error = f"Não foi possível remover o modelo. {failure}"
             return self._status()
+
+
+class VoiceLibrary:
+    def __init__(self, root: Path, models: tuple[VoiceModel, ...] = (FABER, CADU)):
+        self._managers = {model.key: VoiceModelManager(root, model) for model in models}
+        self._preference = root / "active-voice.txt"
+
+    def model(self, key: str) -> VoiceModelManager:
+        if not isinstance(key, str) or key not in self._managers:
+            raise ValueError("Modelo de voz desconhecido.")
+        return self._managers[key]
+
+    def _preferred(self) -> str:
+        try:
+            return self._preference.read_text(encoding="utf-8").strip()
+        except (OSError, ValueError):
+            return ""
+
+    def status(self) -> dict:
+        models = [manager.status() for manager in self._managers.values()]
+        installed = [model["key"] for model in models if model["state"] == "installed"]
+        preferred = self._preferred()
+        active = preferred if preferred in installed else next(iter(installed), None)
+        return {"models": models, "active": active}
+
+    def select(self, key: str) -> None:
+        self.model(key).installed_model_path()
+        pending = self._preference.with_name(f".active-voice-{uuid4().hex}")
+        try:
+            pending.write_text(key + "\n", encoding="utf-8")
+            pending.replace(self._preference)
+        finally:
+            pending.unlink(missing_ok=True)
+
+    def remove(self, key: str) -> None:
+        status = self.model(key).remove()
+        if status["state"] == "available" and not status["error"] and self._preferred() == key:
+            self._preference.unlink(missing_ok=True)
+
+    def active_model(self) -> VoiceModelManager:
+        active = self.status()["active"]
+        if active is None:
+            raise ValueError("Baixe uma voz na aba Modelos antes de gerar a narração.")
+        return self.model(active)

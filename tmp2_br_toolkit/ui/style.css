@@ -78,6 +78,9 @@ audio { width: 100%; }
 #voice-name { margin: 14px 0 0; }
 #voice-progress { display: block; width: 100%; margin-top: 8px; accent-color: #662b40; }
 #voice-error { color: #84223b; }
+#voice-picker { display: grid; gap: 4px; max-width: 360px; margin-top: 14px; }
+#voice-select { padding: 7px; font: inherit; }
+#voice-preview-audio { margin-top: 10px; }
 
 @media (max-width: 690px) {
   body { grid-template-columns: 124px minmax(0, 1fr); }

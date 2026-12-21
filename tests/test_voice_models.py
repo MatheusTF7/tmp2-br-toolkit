@@ -8,7 +8,12 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
-from tmp2_br_toolkit.voice_models import ModelFile, VoiceModel, VoiceModelManager
+from tmp2_br_toolkit.voice_models import (
+    ModelFile,
+    VoiceLibrary,
+    VoiceModel,
+    VoiceModelManager,
+)
 
 
 class VoiceModelTests(unittest.TestCase):
@@ -58,3 +63,24 @@ class VoiceModelTests(unittest.TestCase):
 
         self.files["voice.onnx.json"] = b"{}"
         self.assertEqual(self.download()["state"], "installed")
+
+    def test_saves_voice_selection_and_falls_back_when_selected_voice_is_removed(self):
+        models = tuple(
+            VoiceModel(key, key, self.voice.url, (ModelFile(f"{key}.onnx", 1, "unused"),))
+            for key in ("first", "second")
+        )
+        library = VoiceLibrary(self.root, models)
+        with self.assertRaisesRegex(ValueError, "Baixe"):
+            library.select("second")
+
+        for model in models:
+            folder = library.model(model.key).folder
+            folder.mkdir()
+            (folder / model.files[0].name).write_bytes(b"x")
+
+        self.assertEqual(library.active_model().model.key, "first")
+        library.select("second")
+        reopened = VoiceLibrary(self.root, models)
+        self.assertEqual(reopened.active_model().installed_model_path().name, "second.onnx")
+        reopened.remove("second")
+        self.assertEqual(reopened.active_model().model.key, "first")

@@ -9,6 +9,7 @@ from pathlib import Path
 
 VOICE_FILTER = "highpass=f=80,acompressor=threshold=-18dB:ratio=2.2,aecho=0.9:0.85:45:0.12,alimiter=limit=0.9"
 PCM_FORMATS = {1: "u8", 2: "s16le", 3: "s24le", 4: "s32le"}
+SAMPLE_SCRIPT = "A próxima pergunta é sobre o Brasil. Você está pronto? Vamos começar!"
 
 
 @dataclass(frozen=True)
@@ -58,11 +59,18 @@ class NarrationGenerator:
         self._ffmpeg = get_ffmpeg_exe()
         self._voice = PiperVoice.load(model_path)
 
-    def _synthesize_clip(self, script: str, target: AudioFormat) -> dict:
+    def _synthesize_wav(self, script: str) -> bytes:
         source = io.BytesIO()
         with wave.open(source, "wb") as wav_file:
             self._voice.synthesize_wav(script, wav_file)
+        return source.getvalue()
 
+    def sample(self) -> dict:
+        data = self._synthesize_wav(SAMPLE_SCRIPT)
+        read_audio_format(data)
+        return {"audio": base64.b64encode(data).decode("ascii"), "mediaType": "audio/wav"}
+
+    def _synthesize_clip(self, script: str, target: AudioFormat) -> dict:
         pcm_format = PCM_FORMATS.get(target.sample_width)
         if target.media_type == "audio/ogg":
             encoding = ["-codec:a", "libvorbis", "-q:a", "4", "-f", "ogg"]
@@ -77,7 +85,7 @@ class NarrationGenerator:
                 "-map_metadata", "-1", "-af", VOICE_FILTER, "-ac", str(target.channels),
                 "-ar", str(target.sample_rate), *encoding, "pipe:1",
             ],
-            check=False, input=source.getvalue(), capture_output=True, timeout=30,
+            check=False, input=self._synthesize_wav(script), capture_output=True, timeout=30,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         if result.returncode or not result.stdout:

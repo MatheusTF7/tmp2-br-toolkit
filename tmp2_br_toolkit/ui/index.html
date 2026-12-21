@@ -107,6 +107,8 @@
       </header>
       <section class="card" aria-labelledby="voice-title">
         <h2 id="voice-title">Voz de narração</h2>
+        <p id="active-voice" hidden></p>
+        <label id="voice-picker" hidden>Voz <select id="voice-select"></select></label>
         <h3 id="voice-name"></h3>
         <p id="voice-description" hidden>Piper · TTS local · <span id="voice-size"></span> · Hugging Face</p>
         <p id="voice-status" role="status" aria-live="polite"></p>
@@ -114,7 +116,11 @@
         <p id="voice-error" role="alert" hidden></p>
         <div class="actions">
           <button id="voice-action" class="primary" type="button" hidden>Baixar modelo</button>
+          <button id="voice-activate" class="primary" type="button" hidden>Usar esta voz</button>
+          <button id="voice-preview" type="button" hidden>Ouvir prévia</button>
         </div>
+        <p id="voice-preview-status" role="status" aria-live="polite" hidden></p>
+        <audio id="voice-preview-audio" controls aria-label="Prévia da voz sem efeitos" hidden></audio>
       </section>
     </div>
   </main>
