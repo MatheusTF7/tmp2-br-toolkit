@@ -1,19 +1,54 @@
-﻿<p align="center">
-  <img src="assets/brand/logo.svg" width="104" alt="Emblema do TMP2 BR Toolkit">
-  <br>
-  ✦　 HOTEL　 ✦
-</p>
+# TMP2 BR Toolkit
 
-<h1 align="center">
-  TMP2 BR<br>
-  <sub>T O O L K I T</sub>
-</h1>
+![Emblema do TMP2 BR Toolkit](assets/brand/logo.svg)
 
 Plano de retomada de 21/12/2026 · Nome do repositório `tmp2-br-toolkit`
 
 Criar uma ferramenta local para revisar e renovar as perguntas de Trivia Murder Party 2 em português brasileiro. O jogador escolhe uma lista e o tamanho do lote. O programa sorteia perguntas aprovadas, mostra o que vai mudar e, mediante confirmação, substitui apenas posições compatíveis. O catálogo do programa pode crescer sem aumentar o número de posições do jogo.
 
-**Estado atual** — Fase 0, planejamento e análise estática. O projeto recomeça do zero. Ainda não há aplicativo, instalador ou teste em partida. As funções abaixo são decisões de projeto.
+**Estado atual** — Fase 0. A janela desktop permite selecionar a pasta do jogo ou o executável do pacote, conferir a raiz e ler o inventário em modo somente leitura. A descoberta dos vínculos entre perguntas e áudios e a validação em partida estão previstas nas próximas etapas.
+
+## Executar no Windows
+
+Instale o Python 3 e o runtime Microsoft Edge WebView2. Abra o PowerShell na pasta que contém este README.
+
+### Preparar o ambiente na primeira execução
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-desktop.txt
+```
+
+### Abrir o aplicativo
+
+```powershell
+.\.venv\Scripts\python.exe -m tmp2_br_toolkit.desktop
+```
+
+Use o mesmo comando nas próximas execuções. Ele abre a janela desktop **TMP2 BR Toolkit**.
+
+### Selecionar a instalação
+
+- Se você já tem a pasta do TMP2, clique em **Selecionar pasta do jogo**, escolha a pasta e clique em **Ler instalação**. A pasta pode conter apenas os arquivos do jogo.
+- Se você tem o executável do Jackbox Starter Pack, clique em **Selecionar executável**. Em seguida, use **Selecionar pasta do jogo** para abrir o seletor na raiz do pacote e escolher a subpasta do TMP2. Confira o caminho exibido antes de ler a instalação.
+
+### Testar com um arquivo fictício
+
+Com a janela aberta, use outro PowerShell para criar um `Exemplo.exe` fictício em uma pasta temporária exclusiva para o teste.
+
+```powershell
+$pastaTeste = Join-Path $env:TEMP "tmp2-br-teste-$([guid]::NewGuid())"
+New-Item -ItemType Directory -Path $pastaTeste | Out-Null
+$executavelTeste = Join-Path $pastaTeste 'Exemplo.exe'
+Set-Content -LiteralPath $executavelTeste -Value 'Arquivo fictício'
+$executavelTeste
+```
+
+1. Na janela do aplicativo, clique em **Selecionar executável** e escolha o `Exemplo.exe` do caminho exibido no PowerShell.
+2. Confira a pasta exibida e clique em **Ler instalação**.
+3. O inventário deve mostrar **1 arquivo**. Expanda **Pastas e arquivos** para conferir `Exemplo.exe`.
+
+O aplicativo usa o caminho selecionado para localizar a pasta e ler o inventário. O arquivo fictício serve apenas como referência de localização.
 
 ## O que sabemos
 
@@ -25,9 +60,9 @@ Os detalhes da análise anterior ficam nas notas privadas fora do Git. A ferrame
 
 ## Recorte inicial de implementação
 
-O primeiro incremento começa com a seleção do `.exe` em um seletor de arquivos e termina com a prévia de uma pergunta pronta para ocupar uma posição compatível em PT-BR. A prévia é montada em área temporária. A escrita na instalação fica para a prova controlada, depois de verificar a descoberta e a conversão.
+O primeiro incremento começa com a seleção da pasta do jogo ou do `.exe` do pacote e termina com a prévia de uma pergunta pronta para ocupar uma posição compatível em PT-BR. A prévia é montada em área temporária. A escrita na instalação fica para a prova controlada, depois de verificar a descoberta e a conversão.
 
-1. **Selecionar a instalação.** A interface deriva a raiz da pasta que contém o executável e mostra qual diretório o usuário está autorizando a ler. O script de diagnóstico recebe essa raiz e percorre apenas os arquivos acessíveis dentro dela com as permissões da conta atual. A mesma rotina deve funcionar em testes com um executável e uma árvore de arquivos fictícios.
+1. **Selecionar a instalação.** A interface deriva a raiz a partir do executável ou usa a pasta selecionada diretamente. A seleção de pasta pode restringir a leitura à subpasta do jogo dentro do pacote. A interface mostra o diretório que o usuário está autorizando a ler. O script de diagnóstico percorre os arquivos acessíveis dentro dele com as permissões da conta atual.
 2. **Descobrir posições compatíveis.** O leitor usa a estrutura e as referências entre os arquivos locais para localizar o catálogo em PT-BR, reconhecer perguntas comuns de múltipla escolha e vincular cada posição ao registro e ao áudio correspondentes. Para cada posição reconhecida, identifica os campos e tipos relevantes, a quantidade e a ordem das alternativas, a representação do gabarito, os áudios vinculados e o formato observado nesses arquivos. O diagnóstico distingue posições reconhecidas de vínculos ambíguos ou incompatíveis. Só uma posição com todos os vínculos exigidos pode entrar na prévia.
 3. **Importar uma pergunta de um JSON próprio.** O catálogo começa com perguntas autorais pré-geradas. A importação valida alternativas não vazias e distintas, gabarito único e roteiro de narração. A pergunta entra como rascunho e recebe aprovação depois da revisão factual e da escuta do áudio. O mesmo contrato receberá rascunhos de um modelo local, com conhecimentos gerais ou um tema selecionado.
 4. **Adaptar a pergunta e a narração.** O conversor monta em área temporária o registro e o áudio para uma posição reconhecida. Preserva o identificador, os campos alheios à troca e o vínculo esperado pelo leitor do jogo. A síntese local narra o roteiro em português brasileiro com uma voz própria e um efeito de áudio ajustável, com ambiência adequada ao clima do jogo. O roteiro pode divergir do texto exibido. A prévia valida acentos, alternativas, gabarito e áudio no formato descoberto, incluindo uma introdução nova quando a posição a exigir.
@@ -92,21 +127,32 @@ O histórico acompanha a pergunta interna mesmo se ela mudar de posição. Regis
 
 ## Ordem de execução
 
-| Etapa | Entrega | Critério para avançar |
-|---|---|---|
-| 0 · Diagnóstico | Seletor do executável, inventário local, importação e prévia de uma pergunta | Validar os vínculos, o gabarito e o áudio com dados sintéticos. Confirmar que a prévia preserva os arquivos de entrada |
-| 1 · Prova controlada | Gerar a narração local, aplicar uma troca autorizada e restaurar | Validar acentos, alternativas, pontuação e voz em sala privada com celulares. Conferir restauração byte a byte |
-| 2 · Revisão | Biblioteca, versões e Fix Questions | Aprovar e desfazer uma correção sem perder o original |
-| 3 · Sorteio | Mix Shuffle, histórico persistente e recuperação | Novas perguntas têm prioridade após reiniciar. Simular falta de candidatas, falha e restauração |
-| 4 · Produção | Geração de questões por tema, configuração de voz local e interface completa | Revisar, ouvir, aprovar e aplicar uma coleção sem retrabalho de áudio |
+0. **Diagnóstico.** Entregar o seletor do executável, o inventário local, a importação e a prévia de uma pergunta. Validar os vínculos, o gabarito e o áudio com dados sintéticos. Confirmar que a prévia preserva os arquivos de entrada.
+1. **Prova controlada.** Gerar a narração local, aplicar uma troca autorizada e restaurar. Validar acentos, alternativas, pontuação e voz em sala privada com celulares. Conferir a restauração byte a byte.
+2. **Revisão.** Entregar a biblioteca, as versões e o Fix Questions. Aprovar e desfazer uma correção sem perder o original.
+3. **Sorteio.** Entregar o Mix Shuffle, o histórico persistente e a recuperação. Confirmar que novas perguntas têm prioridade após reiniciar. Simular falta de candidatas, falha e restauração.
+4. **Produção.** Entregar a geração de questões por tema, a configuração de voz local e a interface completa. Revisar, ouvir, aprovar e aplicar uma coleção sem retrabalho de áudio.
 
-**Primeiro passo de código** — implementar a rotina de descoberta somente leitura e seu teste em uma instalação fictícia. Depois, conectar o seletor de executável e usar a saída da descoberta para montar a primeira prévia.
+**Inventário local** — passe o caminho da pasta do jogo com `--folder` ou o caminho do executável como argumento posicional. O JSON sai no terminal e contém caminhos da instalação. Use a saída apenas localmente.
+
+```powershell
+python -m tmp2_br_toolkit.inventory --folder 'C:\instalacao-ficticia\Jogo-exemplo'
+python -m tmp2_br_toolkit.inventory 'C:\instalacao-ficticia\Exemplo.exe'
+```
+
+**Próximo passo de código** — usar o inventário para reconhecer uma pergunta e seu áudio em uma instalação fictícia e montar a primeira prévia do catálogo próprio na janela desktop.
+
+## Interface desktop no Windows
+
+A janela usa pywebview com WebView2. HTML, CSS e JavaScript locais seguem a direção visual do mockup. A interface chama uma pequena API Python para abrir o seletor nativo e ler a instalação. Os serviços de catálogo, inferência e áudio ficam no Python e podem evoluir sem depender da janela.
+
+A distribuição pode incluir o runtime Python no executável ou no pacote do aplicativo com PyInstaller. Os modelos serão recursos locais do aplicativo. Uma migração da inferência para JavaScript com ONNX depende de testar os modelos de texto e voz que forem escolhidos.
 
 ## Referência visual da interface · V4.1
 
 Os arquivos vetoriais da identidade visual estão em [assets/brand](assets/brand/). Use o [emblema original](assets/brand/logo.svg) no menu lateral e a [mascote simplificada](assets/brand/favicon.svg) como favicon.
 
-Na etapa 4, usar o [mockup interativo V4.1](docs/mockups/tmp2-br-v4.1.html) como referência para o layout, a identidade visual e a navegação. Para explorá-lo, abra o arquivo HTML localmente no navegador. Ele funciona offline, sem servidor ou instalação.
+Usar o [mockup interativo V4.1](docs/mockups/tmp2-br-v4.1.html) desde a primeira janela como referência para o layout, a identidade visual e a navegação. Para explorá-lo, abra o arquivo HTML localmente no navegador. Ele funciona offline, sem servidor ou instalação.
 
 - Preservar o menu lateral com a mascote, a paleta bordô e os detalhes em dourado. Em telas estreitas, o menu fica compacto.
 - Iniciar com **Pergaminho clássico** e **Listras planas**. Em Aparência, permitir combinar os três temas dos cartões (clássico, suave e noite) com os dois fundos (listras planas e cortinas com relevo).

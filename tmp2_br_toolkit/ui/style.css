@@ -1,0 +1,64 @@
+:root {
+  color-scheme: dark;
+  font-family: "Segoe UI", sans-serif;
+  color: #f2e9df;
+  background: #1d1018;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  background: repeating-linear-gradient(90deg, #24131d 0 42px, #20111a 42px 84px);
+}
+
+aside {
+  padding: 32px 20px;
+  background: #160c13;
+  border-right: 1px solid #67414c;
+  text-align: center;
+}
+
+aside strong { display: block; margin-top: 9px; color: #efcb91; letter-spacing: .13em; }
+aside strong span { display: block; color: #c9a8ae; font-size: .78rem; font-weight: 500; }
+nav { margin-top: 36px; }
+nav span { display: block; padding: 9px; border: 1px solid #95675c; border-radius: 5px; background: #391e2b; }
+
+main { width: min(100%, 930px); padding: clamp(22px, 5vw, 56px); }
+header { margin-bottom: 28px; }
+h1, h2 { margin: 0; font-family: Georgia, serif; font-weight: 500; }
+h1 { font-size: clamp(2rem, 5vw, 3.25rem); color: #f3d7a4; }
+h2 { font-size: 1.5rem; }
+p { margin: 9px 0 0; line-height: 1.5; }
+header p, #status { color: #e0c6cd; }
+
+.card {
+  background: #f2e3cf;
+  color: #3f232d;
+  color-scheme: light;
+  border: 1px solid #b18b62;
+  border-radius: 8px;
+  padding: clamp(17px, 3vw, 27px);
+}
+
+.path { font-family: Consolas, monospace; font-size: .86rem; overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 19px; }
+button { border: 1px solid #876267; border-radius: 5px; padding: 9px 13px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+button.primary { border-color: #662b40; background: #662b40; color: #fff4e9; }
+button:enabled:hover { box-shadow: 0 0 0 1px currentColor inset; }
+button:disabled { opacity: .56; cursor: default; }
+:focus-visible { outline: 2px solid #8f4c5b; outline-offset: 3px; }
+#status { min-height: 1.5em; margin: 11px 0; }
+details { margin-top: 14px; }
+summary { cursor: pointer; }
+ul { padding-left: 20px; }
+li { margin-bottom: 5px; }
+
+@media (max-width: 690px) {
+  body { grid-template-columns: 124px minmax(0, 1fr); }
+  aside { padding: 26px 12px; }
+}
