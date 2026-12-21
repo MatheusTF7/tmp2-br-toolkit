@@ -27,6 +27,12 @@ const currentScript = document.querySelector('#current-script');
 const introduction = document.querySelector('#introduction');
 const introductionScript = document.querySelector('#introduction-script');
 const introductionAudio = document.querySelector('#introduction-audio');
+const replacementAudio = document.querySelector('#replacement-audio');
+const replacementIntro = document.querySelector('#replacement-introduction');
+const replacementIntroScript = document.querySelector('#replacement-introduction-script');
+const replacementIntroAudio = document.querySelector('#replacement-introduction-audio');
+const generateNarration = document.querySelector('#generate-narration');
+const narrationStatus = document.querySelector('#narration-status');
 
 let hasSelection = false;
 let exampleLoaded = false;
@@ -38,6 +44,7 @@ function setBusy(busy) {
   chooseCatalog.disabled = busy;
   useBundled.disabled = busy;
   build.disabled = busy || previewChoices.hidden;
+  generateNarration.disabled = busy || comparison.hidden;
   positions.disabled = busy;
   questions.disabled = busy;
 }
@@ -126,9 +133,16 @@ scan.addEventListener('click', async () => {
 
 function clearComparison() {
   comparison.hidden = true;
+  generateNarration.disabled = true;
+  narrationStatus.textContent = '';
   for (const audio of [originalAudio, introductionAudio]) {
     audio.removeAttribute('src');
     audio.load();
+  }
+  for (const audio of [replacementAudio, replacementIntroAudio]) {
+    audio.removeAttribute('src');
+    audio.load();
+    audio.hidden = true;
   }
 }
 
@@ -239,10 +253,36 @@ build.addEventListener('click', async () => {
     }
     renderQuestion('replacement', result.replacement);
     document.querySelector('#replacement-script').textContent = result.replacement.narrationScript;
+    replacementIntro.hidden = !result.replacementIntroductionScript;
+    replacementIntroScript.textContent = result.replacementIntroductionScript || '';
+    generateNarration.textContent = replacementIntro.hidden ? 'Gerar narração' : 'Gerar narração e introdução';
     comparison.hidden = false;
     if (result.current) previewStatus.textContent = 'Prévia em modo somente leitura.';
   } catch (error) {
     previewStatus.textContent = error.message;
+  } finally {
+    setBusy(false);
+  }
+});
+
+function showGeneratedClip(player, clip) {
+  player.src = `data:${clip.mediaType};base64,${clip.audio}`;
+  player.hidden = false;
+}
+
+generateNarration.addEventListener('click', async () => {
+  setBusy(true);
+  const hasIntro = !replacementIntro.hidden;
+  narrationStatus.textContent = hasIntro ? 'Gerando narração e introdução…' : 'Gerando narração…';
+  try {
+    const result = await window.pywebview.api.generate_preview_narration(positions.value, questions.value);
+    if (result.error) throw new Error(result.error);
+
+    showGeneratedClip(replacementAudio, result.narration);
+    if (result.introduction) showGeneratedClip(replacementIntroAudio, result.introduction);
+    narrationStatus.textContent = hasIntro ? 'Narração e introdução prontas para ouvir.' : 'Narração pronta para ouvir.';
+  } catch (error) {
+    narrationStatus.textContent = error.message;
   } finally {
     setBusy(false);
   }

@@ -1,6 +1,7 @@
 """Windows desktop entry point for the local toolkit."""
 
 from pathlib import Path
+from subprocess import SubprocessError
 
 import webview
 
@@ -11,6 +12,7 @@ from .inventory import (
     resolve_executable,
     resolve_folder,
 )
+from .narration import NarrationGenerator, introduction_script
 from .question_preview import (
     BUNDLED_CATALOG,
     build_preview,
@@ -168,10 +170,23 @@ class InstallationApi:
 
         try:
             self._resolve_source()
-            return build_preview(
+            preview = build_preview(
                 self._inventory, position_id, question, discovery=self.get_preview_positions()
             )
         except (OSError, RuntimeError, ValueError) as error:
+            return {"error": str(error)}
+        if preview["current"].get("introduction"):
+            preview["replacementIntroductionScript"] = introduction_script(question)
+        return preview
+
+    def generate_preview_narration(self, position_id, question_id):
+        preview = self.preview_question(position_id, question_id)
+        if "error" in preview:
+            return preview
+        try:
+            generator = NarrationGenerator(self._models.installed_model_path())
+            return generator.generate(preview)
+        except (OSError, RuntimeError, ValueError, SubprocessError) as error:
             return {"error": str(error)}
 
 

@@ -51,7 +51,7 @@
       </div>
       <details id="catalog-format">
         <summary>Ver exemplo de JSON</summary>
-        <p>Use um ID único por pergunta e por alternativa dentro da pergunta. O campo <code>correctOptionId</code> deve apontar para o ID da alternativa correta. O campo <code>narrationScript</code> contém o roteiro que será narrado. O tema é opcional.</p>
+        <p>Use um ID único por pergunta e por alternativa dentro da pergunta. O campo <code>correctOptionId</code> aponta para a alternativa correta. O campo <code>narrationScript</code> contém o roteiro da pergunta. <code>introductionScript</code> é opcional e usado nas posições que pedem uma introdução.</p>
         <pre id="catalog-example" class="path"></pre>
       </details>
       <p id="preview-status" role="status" aria-live="polite"></p>
@@ -86,7 +86,16 @@
           <ol id="replacement-options"></ol>
           <h4>Roteiro da narração</h4>
           <p id="replacement-script"></p>
-          <p>Áudio da nova pergunta pendente.</p>
+          <audio id="replacement-audio" controls aria-label="Nova narração" preload="metadata" hidden></audio>
+          <div id="replacement-introduction" hidden>
+            <h4>Nova introdução</h4>
+            <p id="replacement-introduction-script"></p>
+            <audio id="replacement-introduction-audio" controls aria-label="Nova introdução" preload="metadata" hidden></audio>
+          </div>
+          <div class="actions">
+            <button id="generate-narration" class="primary" type="button" disabled>Gerar narração</button>
+          </div>
+          <p id="narration-status" role="status" aria-live="polite"></p>
         </section>
       </div>
     </section>

@@ -73,7 +73,8 @@ li { margin-bottom: 5px; }
 #comparison h3, #comparison h4 { margin: 0; }
 #comparison ol { padding-left: 22px; }
 audio { width: 100%; }
-#current-script-panel, #introduction { margin: 12px 0; }
+#current-script-panel, #introduction, #replacement-introduction { margin: 12px 0; }
+#narration-status:empty { display: none; }
 #voice-name { margin: 14px 0 0; }
 #voice-progress { display: block; width: 100%; margin-top: 8px; accent-color: #662b40; }
 #voice-error { color: #84223b; }

@@ -13,7 +13,8 @@
         { "id": "d", "text": "Crato" }
       ],
       "correctOptionId": "b",
-      "narrationScript": "Você sabe dizer qual é a capital do Ceará?"
+      "narrationScript": "Você sabe dizer qual é a capital do Ceará?",
+      "introductionScript": "Vamos viajar pelo Nordeste brasileiro."
     },
     {
       "id": "ciencias-001",

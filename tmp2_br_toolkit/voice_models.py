@@ -74,6 +74,12 @@ class VoiceModelManager:
         with self._lock:
             return self._status()
 
+    def installed_model_path(self) -> Path:
+        with self._lock:
+            if self._downloading or not self._installed():
+                raise ValueError("Baixe a voz Faber na aba Modelos antes de gerar a narração.")
+            return self.folder / f"{self.model.key}.onnx"
+
     def _status(self) -> dict:
         if self._downloading:
             state = "downloading"

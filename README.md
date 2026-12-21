@@ -31,7 +31,13 @@ Use o mesmo comando nas próximas execuções. Ele abre a janela desktop **TMP2 
 
 Na barra lateral, abra **Modelos** e clique em **Baixar modelo**. A voz **Faber** é para português do Brasil e ocupa cerca de 63 MB. O aplicativo mostra o progresso, verifica a integridade dos arquivos e guarda o modelo em `%LOCALAPPDATA%\TMP2 BR Toolkit\models`. Ao reabrir a aplicação, a voz instalada continua disponível. Para liberar espaço, use **Remover modelo**.
 
-O download inclui os pesos ONNX, a configuração e a ficha do modelo. A síntese local será integrada no próximo incremento. [Ficha da voz Faber](https://huggingface.co/rhasspy/piper-voices/blob/0ca208afc2a2ee102b1e961e72e0a7e4907be3d0/pt/pt_BR/faber/medium/MODEL_CARD) · [Documentação de vozes do Piper](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/VOICES.md)
+O download inclui os pesos ONNX, a configuração e a ficha do modelo. [Ficha da voz Faber](https://huggingface.co/rhasspy/piper-voices/blob/0ca208afc2a2ee102b1e961e72e0a7e4907be3d0/pt/pt_BR/faber/medium/MODEL_CARD) · [Documentação de vozes do Piper](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/VOICES.md)
+
+### Gerar e ouvir a narração
+
+Se você já usava o aplicativo, execute novamente o comando de instalação de `requirements-desktop.txt` para instalar o Piper e o codificador de áudio. Com a voz instalada, abra uma pergunta do catálogo ou monte a prévia e clique em **Gerar narração** ou **Gerar narração e introdução**, conforme a posição. A síntese roda localmente e aplica a mesma ambiência à pergunta e à introdução. Na comparação, cada áudio é codificado com o formato, a taxa de amostragem e a quantidade de canais do respectivo original.
+
+Se a posição tiver introdução, a prévia gera e oferece os dois áudios separadamente. Use `introductionScript` no catálogo para escrever a introdução sob medida. Se o campo estiver ausente, a aplicação prepara uma frase usando o tema da pergunta ou uma abertura neutra. A geração é em modo de prévia. Uma troca futura precisa aplicar a nova introdução junto com o enunciado narrado quando a posição exigir os dois.
 
 ### Selecionar a instalação
 
@@ -115,7 +121,8 @@ Este exemplo é um formato inicial para a biblioteca. A ordem das alternativas s
         { "id": "d", "text": "Crato" }
       ],
       "correctOptionId": "b",
-      "narrationScript": "Você sabe dizer qual é a capital do Ceará?"
+      "narrationScript": "Você sabe dizer qual é a capital do Ceará?",
+      "introductionScript": "Vamos viajar pelo Nordeste brasileiro."
     }
   ]
 }
@@ -167,7 +174,7 @@ python -m tmp2_br_toolkit.inventory --folder 'C:\instalacao-ficticia\Jogo-exempl
 python -m tmp2_br_toolkit.inventory 'C:\instalacao-ficticia\Exemplo.exe'
 ```
 
-**Próximo passo de código** — conectar a voz instalada ao Piper, gerar localmente a narração de uma pergunta do catálogo e validar o áudio na prévia antes da prova controlada.
+**Próximo passo de código** — preparar a aplicação e a restauração controladas de uma única pergunta. Incluir a nova narração e, quando exigida, a nova introdução no mesmo conjunto de troca.
 
 ## Interface desktop no Windows
 

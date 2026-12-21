@@ -68,13 +68,18 @@ def load_catalog(path: Path) -> list[dict]:
         _validate_options(option_texts)
         if len(set(option_ids)) != len(option_ids) or correct_id not in option_ids:
             raise ValueError(f"Gabarito inválido na pergunta {question_id}.")
-        validated.append({
+        item = {
             "id": question_id,
             "prompt": _text(question, "prompt"),
             "options": option_texts,
             "correctIndex": option_ids.index(correct_id),
             "narrationScript": _text(question, "narrationScript"),
-        })
+        }
+        if isinstance(topic := question.get("topic"), str) and topic.strip():
+            item["topic"] = topic.strip()
+        if "introductionScript" in question:
+            item["introductionScript"] = _text(question, "introductionScript")
+        validated.append(item)
     return validated
 
 
