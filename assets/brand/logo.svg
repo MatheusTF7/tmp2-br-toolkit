@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="78" height="95" viewBox="0 0 78 95" role="img"><title>TMP2 BR Toolkit</title>
+<path fill="#791b2b" stroke="#d9ad67" stroke-width="2" d="M39 2L75 26V69L39 93 3 69V26Z"/>
+<path fill="none" stroke="#d9ad67" d="M39 8L70 29V66L39 87 8 66V29Z"/>
+<g transform="rotate(-10 39 47)" fill="#e5c997" stroke="#29151a" stroke-width="2.5">
+<path d="M23 33Q9 15 17 14Q29 12 32 30L45 30Q51 7 59 17Q64 23 53 34C76 70 12 78 18 46Z"/>
+<path fill="none" d="M25 40l10 10m0-10L25 50m15 7Q33 60 26 55m4-2-2 6m8-5v7"/>
+<circle cx="47" cy="43" r="7" fill="#301f24"/><path stroke="#dbad69" d="M44 40l6 6m0-6-6 6"/>
+</g><text x="39" y="77" text-anchor="middle" fill="#ffdfa7" font-family="Georgia" font-size="11">Ⅱ</text></svg>

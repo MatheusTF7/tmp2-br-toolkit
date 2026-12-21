@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang=pt-BR>
+<head>
+<meta charset=utf-8>
+<meta name=viewport content="width=device-width, initial-scale=1">
+<title>TMP2 BR Toolkit · Mockup V4.1</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/brand/favicon.svg">
+<style>body{margin:0;background:#100910}*{box-sizing:border-box}#brkit{max-width:1024px;margin:auto}button,summary,select{cursor:pointer}</style>
+<style>
+#brkit{--paper:light-dark(#fffdf6,#29262f);--ink:light-dark(#292432,#fff9ed);--line:light-dark(#ded8cc,#514956);--wine:light-dark(#972847,#ff99ac);font:14px/1.5 system-ui;color:var(--ink);background:light-dark(#f4efe5,#201e25);border-radius:14px;overflow:hidden}
+#brkit header{background:#291f30;color:#efd9cf;padding:19px 5%;font:11px monospace;letter-spacing:1px}
+#brkit strong{font:bold 21px Georgia;color:#ffabb2;margin-right:6px}
+#brkit nav,#brkit section{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#brkit nav{padding:8px 4%;background:var(--paper);border-bottom:1px solid var(--line);gap:2px}
+#brkit main{padding:28px 5%;min-height:420px}
+#brkit h1{font:bold 34px Georgia;margin:6px 0 22px}
+#brkit small{font:bold 11px monospace;color:var(--wine);letter-spacing:1.3px}
+#brkit button,#brkit select{background:var(--paper);color:inherit;padding:10px 14px;font:600 13px system-ui;border:1px solid var(--line);border-radius:8px}
+#brkit nav button{border:none}
+#brkit button:hover,#brkit [aria-pressed=true]{background:light-dark(#f7e0df,#502f40);color:var(--wine)}
+#brkit button.go{background:var(--wine);color:var(--paper)}
+#brkit article{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:19px;margin:16px 0}
+#brkit label{display:grid;gap:5px;flex:auto;font-size:12px}
+#brkit aside{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:14px 0;border-bottom:1px dashed var(--line)}
+#brkit aside:last-child{border:0}
+#brkit footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+#brkit summary{cursor:inherit}
+@media(max-width:530px){#brkit aside{grid-template-columns:1fr;gap:8px}#brkit nav button{padding:10px}}
+#brkit{color-scheme:dark;--ink:#f3e2c5;--paper:#21191b;--line:#624737;--wine:#ebbd79;background:radial-gradient(ellipse at 50% 0%,transparent 15%,#0c090cdf 95%),repeating-linear-gradient(90deg,#38141e 0 17px,#461824 17px 19px,#2c121a 19px 34px);border:1px solid #704834;border-radius:10px}
+#brkit header{display:flex;align-items:center;justify-content:center;gap:13px;background:radial-gradient(ellipse at top,#82243c55,transparent 75%);text-align:center;color:#e8bd7e;padding:17px 0}
+#brkit strong{display:block;font:bold 39px/1.1 Georgia;letter-spacing:-2px;color:#ffebc8;text-shadow:2px 3px #901d32,3px 5px #190c12;transform:rotate(-3deg);margin:2px 0 7px}
+#brkit nav{background:#160f13;border-block:3px double #90663d;justify-content:center;gap:6px}
+#brkit button,#brkit select{border-radius:4px;background:#241b1e;color:#f6e3c2;min-height:42px}
+#brkit nav button{background:transparent;color:#cfb89e}
+#brkit button:hover,#brkit [aria-pressed=true]{color:#ffe4ae;background:#612133;box-shadow:inset 0 -2px #d4a361}
+#brkit button.go{background:#971f36;color:#fff0d6;border:1px solid #d4565f;box-shadow:0 3px #480d1b}
+#brkit button.go:hover{background:#b72b41}
+#brkit main{padding:26px 6% 32px}
+#brkit main:before{content:'DEMONSTRAÇÃO';float:right;font:11px monospace;letter-spacing:1px;color:#f19086;border:1px solid;padding:4px 8px;transform:rotate(3deg);margin-bottom:8px}
+#brkit h1{clear:both;font: bold 32px Georgia;color:#ffe7bc;text-shadow:0 2px #13090c}
+#brkit article{background:linear-gradient(96deg,#cba973,#efdbb3 9%,#e3ca9e 75%,#d4b684);color:#302025;border-radius:2px;box-shadow:inset 0 0 24px #75442155,0 5px 12px #0006;outline:1px solid #926f46;outline-offset:-6px;padding:23px;margin:22px 0}
+#brkit article footer{border-bottom:3px double #967650;padding-bottom:10px;font:15px Georgia}
+#brkit article small{color:#812139}
+#brkit aside{border-color:#a68a62}
+#brkit aside details small{color:#305343}
+#brkit aside details{font-weight:600}
+#brkit aside summary::marker{color:#812139}
+#brkit main>footer{color:#dbc9aa;font-size:13px}
+@media(max-width:530px){#brkit nav{display:grid;grid-template-columns:1fr 1fr}#brkit main:before{float:none;display:block;width:fit-content}#brkit h1{font-size:27px}}
+#brkit{display:grid;grid-template-columns:205px minmax(0,1fr);background:radial-gradient(ellipse at top right,#391e29,transparent 55%),#171419;border-color:#49343a;border-radius:16px}
+#brkit .rail{display:flex;flex-direction:column;background:linear-gradient(#310d1966,#150e15eb 90%),repeating-linear-gradient(90deg,#451423 0 13px,#511b2a 13px 15px,#36121e 15px 26px);border-right:1px solid #654035;padding:14px}
+#brkit header{flex-direction:column;gap:4px;padding:12px 0 26px}
+#brkit strong{font-size:31px}
+#brkit nav{display:grid;grid-template-columns:1fr;justify-content:stretch;background:none;border:0;border-top:1px solid #825142;padding:24px 0;gap:7px}
+#brkit nav button{display:flex;gap:12px;align-items:center;text-align:left;border-radius:9px;min-height:46px;color:#e5cfca}
+#brkit nav button[aria-pressed=true]{background:#822438;box-shadow:inset 3px 0 #e8bc78;color:#fff0d5}
+#brkit .seal{margin-top:auto;text-align:center;font:12px/2 monospace;color:#cca677;padding:16px 0}
+#brkit main{padding:34px 5%;min-width:0;min-height:600px}
+#brkit main:before{transform:none;border-radius:20px;background:#39232b;color:#f2b6b4;border-color:#673644;font:600 10px system-ui;padding:5px 10px}
+#brkit h1{clear:none;margin:9px 0 24px;font-size:clamp(26px,3.6vw,36px);letter-spacing:-1px}
+#brkit section{align-items:end;gap:12px}
+#brkit label{color:#cebec2;font-weight:500;gap:8px}
+#brkit select,#brkit button{border-radius:9px;background:#2b242c;border-color:#51414a;color:#f8eae5}
+#brkit select{width:100%}
+#brkit section button{background:#432531;color:#ffced1;border-color:#854051}
+#brkit article{outline:none;border:1px solid #564047;border-radius:14px;box-shadow:0 10px 24px #0c080a35;background:#231e24;color:#f7e8d6;padding:0 20px 5px;margin:24px 0;overflow:hidden}
+#brkit article:not(:has(footer)){padding:20px}
+#brkit article footer{margin:0 -20px;padding:14px 20px;background:linear-gradient(105deg,#cfa875,#f2dcb1 45%,#d5b282);color:#422827;font:12px system-ui;border:none}
+#brkit article footer b{font: bold 18px Georgia}
+#brkit aside{padding:18px 0;border-color:#4c3941;border-style:solid;border-width:0 0 1px;gap:34px}
+#brkit aside div{color:#c8b9be;position:relative}
+#brkit aside div:first-child:after{content:'→';position:absolute;right:-24px;top:30%;color:#ceaa75;font-size:18px}
+#brkit article small{display:inline-block;color:#f69b9f;margin-bottom:5px}
+#brkit aside details small,#brkit aside summary::marker{color:#8fd2b8}
+#brkit summary{font-weight:500}
+#brkit button.go{background:#af2844;box-shadow:none;color:#fff4eb;padding:12px 19px}
+#brkit main>footer{color:#b8d8c9;font-size:12px}
+@media(max-width:800px){#brkit{grid-template-columns:78px minmax(0,1fr)}#brkit .rail{padding:9px}#brkit header div,#brkit .seal{display:none}#brkit header svg{width:55px;height:70px}#brkit nav button{flex-direction:column;gap:4px;text-align:center;justify-content:center;font-size:10px;padding:8px 0;min-height:64px;font-weight:500}#brkit main:before{display:block;float:none;width:fit-content;margin-bottom:12px}}
+@media(max-width:530px){#brkit{grid-template-columns:68px minmax(0,1fr)}#brkit .rail{padding:5px}#brkit aside{gap:15px}#brkit aside div:first-child:after{display:none}#brkit main{padding:20px 12px}#brkit section button{width:100%}#brkit article{padding-inline:14px}#brkit article footer{margin-inline:-14px;padding-inline:14px}}
+#brkit{--sheet:linear-gradient(100deg,#caa16d,#f1dbb0 12%,#e5cca1 80%,#d4b17a);--print:#352021;--stamp:#86283a;--rule:#aa855d;background:radial-gradient(ellipse at 60% 0%,transparent,#100910d9 94%),repeating-linear-gradient(90deg,#32101c,#631b2c 18px,#461425 22px,#290f18 40px)}
+#brkit .rail{background:#160e14c9}
+#brkit.soft{--sheet:linear-gradient(105deg,#c1af97,#dfd2be,#d3bfa6);--stamp:#722439}
+#brkit.night{--sheet:linear-gradient(105deg,#30232b,#241b20);--print:#fae6c6;--stamp:#f2b670;--rule:#755458}
+#brkit article{background:var(--sheet);color:var(--print);padding:22px!important;border-radius:4px;outline:1px solid var(--rule);outline-offset:-6px;box-shadow:inset 0 0 20px #6c3b191f,0 8px 20px #10060c55;margin:17px 0}
+#brkit article small,#brkit article b{color:var(--stamp)}
+#brkit article label,#brkit article div{color:inherit}
+#brkit article footer{background:none;margin:0;padding:0 0 12px;color:inherit;border-bottom:3px double var(--rule)}
+#brkit article footer b{color:inherit;font: bold 20px Georgia}
+#brkit article button:not(.go),#brkit input,#brkit article select{color:var(--print);background:#ffffff15;border:1px solid var(--rule);border-radius:6px;padding:8px 11px;font:inherit;min-width:0;min-height:38px}
+#brkit article button:not(.go):hover{background:#98624033}
+#brkit input{width:100%;box-sizing:border-box}
+#brkit article input,#brkit article select{color-scheme:light}
+#brkit article option{background:#ecd5ad;color:#341d24}
+#brkit summary{cursor:pointer;padding:12px 0;font-weight:600}
+#brkit details{border-bottom:1px dashed var(--rule);padding:3px 0}
+#brkit details:last-child{border:0}
+#brkit details[open]{padding-bottom:12px}
+#brkit .line{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:13px 0;border-bottom:1px dashed var(--rule)}
+#brkit .line:last-child{border:none}
+#brkit .line>span{flex:1;min-width:130px}
+#brkit .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:16px;margin:12px 0}
+#brkit .opt{border:1px solid var(--rule);border-radius:5px;padding:8px 12px;margin:5px 0}
+#brkit .right{background:#50804b29;font-weight:bold}
+#brkit .wrong{background:#a11c3729;text-decoration:line-through}
+#brkit h2{font:bold 21px Georgia;margin:14px 0}
+#brkit .seal{letter-spacing:1px}
+#brkit nav button i{font:22px Georgia;width:22px;text-align:center;color:#eac285}
+#brkit main{min-height:655px}
+#brkit .notice{color:#ffe6b5;padding:12px 0}
+#brkit .tag{font:11px monospace;letter-spacing:1px;float:right;color:var(--stamp);padding:4px}
+#brkit *{overflow-wrap:anywhere}
+@media(max-width:800px){#brkit nav button{font-size:10px}#brkit .tag{float:none;display:block}}
+#brkit.flat{background:radial-gradient(ellipse at 50% 0%,transparent 15%,#0c090cdf 95%),repeating-linear-gradient(90deg,#38141e 0 17px,#461824 17px 19px,#2c121a 19px 34px)}
+</style>
+</head>
+<body>
+<div id="brkit" aria-label="TMP2 BR Toolkit">
+<div class="rail"><header>
+<svg width="78" height="95" viewBox="0 0 78 95" aria-hidden="true">
+<path fill="#791b2b" stroke="#d9ad67" stroke-width="2" d="M39 2L75 26V69L39 93 3 69V26Z"/>
+<path fill="none" stroke="#d9ad67" d="M39 8L70 29V66L39 87 8 66V29Z"/>
+<g transform="rotate(-10 39 47)" fill="#e5c997" stroke="#29151a" stroke-width="2.5">
+<path d="M23 33Q9 15 17 14Q29 12 32 30L45 30Q51 7 59 17Q64 23 53 34C76 70 12 78 18 46Z"/>
+<path fill="none" d="M25 40l10 10m0-10L25 50m15 7Q33 60 26 55m4-2-2 6m8-5v7"/>
+<circle cx="47" cy="43" r="7" fill="#301f24"/><path stroke="#dbad69" d="M44 40l6 6m0-6-6 6"/>
+</g><text x="39" y="77" text-anchor="middle" fill="#ffdfa7" font-family="Georgia" font-size="11">Ⅱ</text></svg>
+<div><small>✦　 HOTEL　 ✦</small><strong>TMP2 BR</strong> T O O L K I T</div>
+</header>
+<nav aria-label="Menu principal"></nav>
+<div class="seal">◆　 PT-BR　 ◆<br>Modo local</div></div><main aria-live="polite"></main>
+</div>
+
+<script>
+(()=>{
+const root=document.getElementById('brkit'),nav=root.querySelector('nav'),m=root.querySelector('main')
+const names=['Mix Shuffle','Biblioteca','Fix Questions','Histórico','Modelos','Aparência'],icons=['⤨','▤','✎','◷','⬡','◐']
+const db=[
+['Qual é a capital do Pará?','Belém|Manaus|Recife|Palmas','Brasil'],
+['Onde nasceu o frevo?','Pernambuco|Ceará|Paraná|Bahia','Brasil'],
+['Qual é a capital da Bahia?','Salvador|Salvador|Recife|Natal','Brasil'],
+['Quantos corações tem um polvo?','Três|Dois|Oito|Um','Ciência'],
+['Qual metal tem símbolo Au?','Ouro|Prata|Cobre|Ferro','Ciência'],
+['Qual planeta é o maior do Sistema Solar?','Júpiter|Saturno|Terra|Marte','Ciência'],
+['Qual fruta dá origem ao chocolate?','Cacau|Café|Cupuaçu|Guaraná','Brasil']]
+const old=['Quem pintou a Mona Lisa?','Qual é a capital da Itália?','Quantos lados tem um hexágono?']
+let page=1,fix=false,filter=0,topic=0,n=3,ids=[0,3,1],pending='',theme=0,kind=0,msg='',draft=false
+const models=[['Escriba Mini','1,8 GB',1],['Escriba Pro','4,2 GB',0],['Narrador BR','320 MB',1],['Locutora BR','290 MB',0]],active=[0,2]
+let log=[{name:'Noite de sexta',date:'18 dez · 21h30',ids:[4,1,5]},{name:'Rodada rápida',date:'12 dez · 19h15',ids:[3,0]}]
+const status=i=>i===2&&!fix?'Revisar':i>=6&&!db[i].approved?'Rascunho':'Aprovada'
+const btn=(id,label,go=false)=>'<button class="cursor-interaction '+(go?'go':'')+'" data-do="'+id+'">'+label+'</button>'
+const sel=(id,label,opts,k)=>'<label>'+label+'<select data-key="'+id+'">'+opts.map((x,i)=>'<option '+(i===k?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'
+const head=(x,y='')=>'<footer><b>'+x+'</b>'+y+'</footer>'
+const answers=(i,correct=fix)=>db[i][1].split('|').map((s,j)=>'<div class="opt '+(!j?'right':i===2&&j===1&&!correct?'wrong':'')+'">'+('ABCD'[j])+'　'+(i===2&&j===1&&correct?'Fortaleza':s)+(!j?'　✓':'')+'</div>').join('')
+function pool(){return db.map((_,i)=>i).filter(i=>status(i)==='Aprovada'&&(!topic||db[i][2]===['','Brasil','Ciência'][topic]))}
+function shuffle(){let p=pool();ids=Array.from({length:Math.min(n,p.length)},()=>p.splice(Math.floor(Math.random()*p.length),1)[0]);pending=''}
+let backdrop=0
+function show(){
+root.className=[['','soft','night'][theme],backdrop?'':'flat'].filter(Boolean).join(' ')
+nav.innerHTML=names.map((x,i)=>'<button class="cursor-interaction" data-do="tab'+i+'" aria-pressed="'+(i===page)+'"><i aria-hidden="true">'+icons[i]+'</i>'+x+'</button>').join('')
+let s='<small>HOTEL　 /　 '+['SORTEIO','ACERVO','REVISÃO','REGISTROS','IA LOCAL','PREFERÊNCIAS'][page]+'</small><h1>'+['Renovar perguntas','Biblioteca','Fix Questions','Histórico','Modelos locais','Aparência'][page]+'</h1>'
+if(msg)s+='<div class="notice">'+msg+'</div>'
+if(page===1){
+const rows=db.map((q,i)=>[q,i]).filter(([q,i])=>!filter||status(i)===['','Aprovada','Revisar','Rascunho'][filter])
+s+='<section>'+sel('filter','Situação',['Todas','Aprovadas','Para revisar','Rascunhos'],filter)+btn('tab4','⬡　'+models[active[0]][0])+btn('draft','✦　Gerar rascunho',true)+'</section><article>'+head('Perguntas',rows.length+' no acervo filtrado')+rows.map(([q,i])=>'<details '+((i===0&&filter===0||filter===3)?'open':'')+'><summary><span class="tag">'+status(i).toUpperCase()+'</span>'+q[0]+'</summary><small>'+q[2].toUpperCase()+'　 ·　 PT-BR</small>'+answers(i)+(i===2&&!fix?btn('tab2','Revisar duplicata'):status(i)==='Rascunho'?btn('approve'+i,'Aprovar pergunta',true):'✓ Gabarito e áudio validados')+'</details>').join('')+(!rows.length?'Nenhuma pergunta nesta situação.':'')+'</article>'
+}
+if(page===2)s+='<article>'+head('Ficha de revisão',fix?'✓ Correção aprovada':'Alternativa duplicada')+'<h2>'+db[2][0]+'</h2><div class="pair"><div><small>ORIGINAL</small>'+answers(2,false)+'</div><div><small>SUGESTÃO · REV. 02</small>'+answers(2,true)+'</div></div>O gabarito continua em A. A troca da alternativa B elimina a repetição de Salvador.</article><footer>'+btn('tab1','Voltar à biblioteca')+btn('fix',fix?'Desfazer aprovação':'Aprovar correção',true)+'</footer>'
+if(page===0){
+let deficit=n-ids.length
+s+='<section>'+sel('topic','Lista',['Todas as aprovadas','Brasil','Ciência'],topic)+sel('size','Tamanho do lote',['1','2','3'],n-1)+btn('draw','⤨　Sortear de novo')+'</section><article>'+head('Prévia das trocas',(120-ids.length)+' posições preservadas')+ids.map((id,i)=>'<div class="pair"><div><small>SAI　 /　 '+['A7','B4','K9'][i]+'</small><br>'+old[i]+'</div><div><small>ENTRA</small><br><b>'+db[id][0]+'</b></div></div>').join('<div style="border-bottom:1px dashed var(--rule)"></div>')+'</article><footer>'+(deficit?'Faltam '+deficit+' para completar o lote.'+btn('smaller','Usar lote de '+ids.length):pending==='apply'?'Simular a troca de '+n+' perguntas?'+btn('cancel','Cancelar')+btn('confirm','Confirmar',true):'✓ Áudios e cópia original validados'+btn('apply','Simular aplicação →',true))+'</footer>'
+}
+if(page===3)s+='<article>'+head('Lotes aplicados',log.length+' registros')+log.map((v,i)=>'<details '+(!i?'open':'')+'><summary><span class="tag">'+v.date+'</span>'+v.name+' · '+v.ids.length+' perguntas</summary>'+v.ids.map((id,j)=>'<div class="line"><small>'+['A7','B4','K9'][j]+'</small><span>'+db[id][0]+'</span></div>').join('')+btn('reuse'+i,'Reabrir na prévia')+'</details>').join('')+'</article><footer>'+(pending==='restore'?'Manter biblioteca e histórico?'+btn('cancel','Cancelar')+btn('restored','Confirmar restauração',true):btn('restore','Simular restauração dos originais'))+'</footer>'
+if(page===4){
+s+='<section>'+sel('kind','Finalidade',['Geração de perguntas','Narração em português'],kind)+btn('tab1','Ir à biblioteca')+'</section><article>'+head('Catálogo de modelos','Simulação local')+models.map(([name,size,installed],i)=>Math.floor(i/2)!==kind?'':'<div class="line"><span><b>'+name+'</b><br>'+size+' · '+(installed?'Instalado':'Disponível')+'</span>'+(active[kind]===i?'<small>✓ EM USO</small>':installed?btn('remove'+i,'Remover')+btn('use'+i,'Selecionar',true):btn('install'+i,'Simular instalação'))+'</div>').join('')+'</article><article>'+head('Configuração ativa')+'<div class="line">Perguntas<b>'+models[active[0]][0]+'</b></div><div class="line">Voz<b>'+models[active[1]][0]+'</b></div></article>'
+}
+if(page===5)s+='<article>'+head('Tema do hotel')+['Pergaminho clássico','Pergaminho suave','Noite'].map((x,i)=>'<div class="line"><span><b>'+x+'</b><br>'+['Papel dourado e tinta bordô','Papel com menos saturação','Cartões escuros e letras claras'][i]+'</span>'+(theme===i?'✓ Atual':btn('theme'+i,'Usar tema'))+'</div>').join('')+'</article>'
+if(page===5)s+='<article>'+head('Fundo do hotel')+['Listras planas · V2','Cortinas com relevo · V4'].map((label,i)=>'<div class="line"><span><b>'+label+'</b></span>'+(backdrop===i?'✓ Atual':btn('backdrop'+i,'Usar fundo'))+'</div>').join('')+'</article>'
+m.innerHTML=s
+
+}
+root.onchange=e=>{const k=e.target.dataset.key,v=e.target.selectedIndex;msg='';pending='';if(k==='filter')filter=v;if(k==='kind')kind=v;if(k==='topic')topic=v;if(k==='size')n=v+1;if(k==='topic'||k==='size')shuffle();show()}
+root.onclick=e=>{
+const b=e.target.closest('button');if(!b)return
+const x=b.dataset.do,i=Number(x.slice(-1));msg='';pending=''
+if(x.startsWith('tab'))page=i
+if(x.startsWith('theme'))theme=i
+if(x.startsWith('backdrop'))backdrop=i
+if(x.startsWith('use'))active[kind]=i
+if(x.startsWith('install'))models[i][2]=1
+if(x.startsWith('remove'))models[i][2]=0
+if(x==='draft'){if(!draft){db.push(['Qual é o maior bioma brasileiro?','Amazônia|Caatinga|Cerrado|Pantanal','Brasil']);draft=true;msg='Rascunho simulado com '+models[active[0]][0]+' · Voz sugerida: '+models[active[1]][0]}else msg='O exemplo de geração já está na biblioteca.';filter=draft&&db[7].approved?0:3}
+if(x.startsWith('approve')){db[i].approved=true;filter=0;msg='Pergunta aprovada na simulação.'}
+if(x==='fix'){fix=!fix;if(!fix&&ids.includes(2))shuffle()}
+if(x==='draw')shuffle()
+if(x==='smaller')n=ids.length
+if(x==='apply'||x==='restore')pending=x
+if(x==='confirm'){log.unshift({name:'Lote '+(log.length+1),date:'Agora',ids:ids.slice()});page=3;msg='Aplicação simulada com sucesso.'}
+if(x==='restored')msg='Originais restaurados na simulação. Histórico preservado.'
+if(x.startsWith('reuse')){const v=log[Number(x.slice(5))];if(v.ids.includes(2)&&!fix)msg='A correção da pergunta sobre Salvador precisa de aprovação.';else{ids=v.ids.slice();topic=0;n=ids.length;page=0;msg='Seleção recuperada de '+v.name}}
+show()
+}
+show()
+})()
+</script>
+</body>
+</html>

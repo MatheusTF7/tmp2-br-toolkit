@@ -1,0 +1,121 @@
+﻿<p align="center">
+  <img src="assets/brand/logo.svg" width="104" alt="Emblema do TMP2 BR Toolkit">
+  <br>
+  ✦　 HOTEL　 ✦
+</p>
+
+<h1 align="center">
+  TMP2 BR<br>
+  <sub>T O O L K I T</sub>
+</h1>
+
+Plano de retomada de 21/12/2026 · Nome do repositório `tmp2-br-toolkit`
+
+Criar uma ferramenta local para revisar e renovar as perguntas de Trivia Murder Party 2 em português brasileiro. O jogador escolhe uma lista e o tamanho do lote. O programa sorteia perguntas aprovadas, mostra o que vai mudar e, mediante confirmação, substitui apenas posições compatíveis. O catálogo do programa pode crescer sem aumentar o número de posições do jogo.
+
+**Estado atual** — Fase 0, planejamento e análise estática. O projeto recomeça do zero. Ainda não há aplicativo, instalador ou teste em partida. As funções abaixo são decisões de projeto.
+
+## O que sabemos
+
+A cópia analisada já tem localização brasileira, enunciados, alternativas, marcações de acerto e recursos de voz. Há casos em que a fala difere do texto exibido. Também encontramos alternativas idênticas com marcações de acerto diferentes. Isso justifica começar pela revisão do conteúdo em português e manter roteiros de voz independentes.
+
+Ainda precisamos demonstrar que uma substituição local aparece corretamente no anfitrião e nos celulares, que o jogo pontua a resposta esperada e que a narração acompanha a questão. Não há necessidade de testar a criação de novos índices para cumprir o objetivo.
+
+Os detalhes da análise anterior ficam nas notas privadas fora do Git. A ferramenta produzirá seu próprio mapeamento a partir da instalação escolhida pelo usuário. O repositório e a distribuição conterão apenas código, documentação genérica e exemplos inventados. Inventários, caminhos, chaves, estruturas de registros, arquivos do jogo e backups ficam no armazenamento privado local.
+
+## Recorte inicial de implementação
+
+O primeiro incremento começa com a seleção do `.exe` em um seletor de arquivos e termina com a prévia de uma pergunta pronta para ocupar uma posição compatível em PT-BR. A prévia é montada em área temporária. A escrita na instalação fica para a prova controlada, depois de verificar a descoberta e a conversão.
+
+1. **Selecionar a instalação.** A interface deriva a raiz da pasta que contém o executável e mostra qual diretório o usuário está autorizando a ler. O script de diagnóstico recebe essa raiz e percorre apenas os arquivos acessíveis dentro dela com as permissões da conta atual. A mesma rotina deve funcionar em testes com um executável e uma árvore de arquivos fictícios.
+2. **Descobrir posições compatíveis.** O leitor usa a estrutura e as referências entre os arquivos locais para localizar o catálogo em PT-BR, reconhecer perguntas comuns de múltipla escolha e vincular cada posição ao registro e ao áudio correspondentes. Para cada posição reconhecida, identifica os campos e tipos relevantes, a quantidade e a ordem das alternativas, a representação do gabarito, os áudios vinculados e o formato observado nesses arquivos. O diagnóstico distingue posições reconhecidas de vínculos ambíguos ou incompatíveis. Só uma posição com todos os vínculos exigidos pode entrar na prévia.
+3. **Importar uma pergunta de um JSON próprio.** O catálogo começa com perguntas autorais pré-geradas. A importação valida alternativas não vazias e distintas, gabarito único e roteiro de narração. A pergunta entra como rascunho e recebe aprovação depois da revisão factual e da escuta do áudio. O mesmo contrato receberá rascunhos de um modelo local, com conhecimentos gerais ou um tema selecionado.
+4. **Adaptar a pergunta e a narração.** O conversor monta em área temporária o registro e o áudio para uma posição reconhecida. Preserva o identificador, os campos alheios à troca e o vínculo esperado pelo leitor do jogo. A síntese local narra o roteiro em português brasileiro com uma voz própria e um efeito de áudio ajustável, com ambiência adequada ao clima do jogo. O roteiro pode divergir do texto exibido. A prévia valida acentos, alternativas, gabarito e áudio no formato descoberto, incluindo uma introdução nova quando a posição a exigir.
+5. **Provar uma troca real.** Com autorização explícita e o jogo fechado, guardar os originais dos arquivos afetados e aplicar uma única troca. Em sala privada, conferir o enunciado e as alternativas no anfitrião e nos celulares, confirmar a pontuação da resposta correta e ouvir a narração. Restaurar os originais e confirmar a igualdade byte a byte.
+
+### Contrato do catálogo próprio
+
+Este exemplo é um formato inicial para a biblioteca. A ordem das alternativas segue o array e `correctOptionId` aponta para uma única alternativa. A versão descreve o formato do catálogo. Os vínculos com a instalação são resolvidos na prévia.
+
+```json
+{
+  "schemaVersion": 1,
+  "locale": "pt-BR",
+  "questions": [
+    {
+      "id": "geografia-001",
+      "topic": "Geografia",
+      "prompt": "Qual é a capital do estado do Ceará?",
+      "options": [
+        { "id": "a", "text": "Sobral" },
+        { "id": "b", "text": "Fortaleza" },
+        { "id": "c", "text": "Juazeiro do Norte" },
+        { "id": "d", "text": "Crato" }
+      ],
+      "correctOptionId": "b",
+      "narrationScript": "Você sabe dizer qual é a capital do Ceará?"
+    }
+  ]
+}
+```
+
+O primeiro teste automatizado deve descobrir uma posição em uma árvore sintética, importar esse catálogo e validar a prévia com texto, gabarito e áudio sintético. A árvore sintética deve usar nomes e formatos inventados. Outros casos de teste devem rejeitar um vínculo ambíguo, um áudio obrigatório ausente e duas alternativas visualmente iguais, mesmo quando só uma estiver marcada como correta. O roteiro diferente do enunciado deve ser aceito. O teste também deve conferir que a prévia mantém a árvore de entrada intacta.
+
+## Decisões de produto
+
+### Substituição e restauração
+
+- Cada pergunta da biblioteca recebe uma identidade interna estável, independente da posição usada no jogo. Uma revisão mantém essa identidade. Registrar a versão, a origem, o tema, a dificuldade, o texto, as alternativas, o gabarito, o roteiro e os áudios associados.
+- Começar pelas perguntas comuns de múltipla escolha. Manter posições, identificadores e quantidade do catálogo externo. Preservar conteúdo especial e demais idiomas. Não assumir que identificadores sejam numéricos, sequenciais ou iguais entre idiomas.
+- Antes da primeira escrita, guardar uma cópia imutável dos originais por versão do jogo, com inventário e hashes. Validar a cópia antes de aplicar. Nunca substituir o original por uma versão já modificada. Se a versão mudar ou algum arquivo divergir do estado esperado, interromper e pedir revisão.
+- **Restaurar originais** recupera os arquivos da versão correspondente e confere os hashes. Preservar a biblioteca e o histórico. Limpar o cache jamais pode apagar originais, perguntas salvas ou histórico.
+
+### Fix Questions
+
+Detectar alternativas duplicadas após normalização, opções vazias, gabarito ausente ou múltiplo em questão comum e inconsistências de áudio. Mostrar o original e a sugestão lado a lado. Conferir fatos e exigir aprovação antes de aplicar. Diferença entre roteiro e enunciado pode ser intencional.
+
+Guardar correções como revisões reversíveis. Permitir aplicar apenas correções ou combiná-las com um sorteio. Se uma pergunta corrigida ceder lugar a outra, a correção continua disponível para quando a pergunta voltar. Restaurar originais remove também as correções aplicadas ao jogo.
+
+### Biblioteca e geração
+
+Salvar perguntas criadas ou geradas localmente como rascunhos persistentes. Revisar clareza, fatos, gabarito, duplicatas e adequação cultural. Somente questões aprovadas e com recursos exigidos validados entram no sorteio. Reutilizar áudio em cache por roteiro, voz, parâmetros e formato. Invalidar o áudio se uma edição alterar a fala. Evitar associar introduções antigas a perguntas novas.
+
+### Mix Shuffle
+
+1. Escolher lista, tamanho do lote e filtros opcionais. Limitar o lote às posições compatíveis. Excluir duplicatas, itens incompletos e, por padrão, os já ativos.
+2. Priorizar perguntas nunca aplicadas. Entre elas, favorecer as recém-adicionadas. Depois priorizar as menos aplicadas e, em empate, as que estão há mais tempo fora do jogo. Sortear empates com uma semente registrada. Evitar repetições recentes enquanto houver alternativas.
+3. Sortear sem reposição. Se faltarem candidatas, mostrar o déficit e oferecer um lote menor ou flexibilização explícita do intervalo de repetição. Nunca duplicar uma questão no mesmo lote.
+4. Montar uma prévia a partir da base original e das correções escolhidas. Mostrar entradas, saídas e posições preservadas. Por padrão, substituir o lote anterior e devolver as posições liberadas à base escolhida. Salvar a seleção exata e suas revisões para reproduzir o lote.
+5. Com o jogo fechado, validar o conjunto em área temporária e aplicar com registro de recuperação. Em falha, voltar ao último estado íntegro. Só atualizar o histórico após confirmar a aplicação completa. Prévia, cancelamento e falha não consomem perguntas.
+
+O histórico acompanha a pergunta interna mesmo se ela mudar de posição. Registrar por lote a data, a lista, os filtros, a semente, as revisões e o vínculo entre perguntas e posições. Guardar separadamente quantidade de aplicações e última aplicação. Uma pergunta instalada pode nunca ter sido exibida. Só registrar exibição com evidência confiável ou confirmação do jogador. Restaurar não zera o histórico.
+
+## Ordem de execução
+
+| Etapa | Entrega | Critério para avançar |
+|---|---|---|
+| 0 · Diagnóstico | Seletor do executável, inventário local, importação e prévia de uma pergunta | Validar os vínculos, o gabarito e o áudio com dados sintéticos. Confirmar que a prévia preserva os arquivos de entrada |
+| 1 · Prova controlada | Gerar a narração local, aplicar uma troca autorizada e restaurar | Validar acentos, alternativas, pontuação e voz em sala privada com celulares. Conferir restauração byte a byte |
+| 2 · Revisão | Biblioteca, versões e Fix Questions | Aprovar e desfazer uma correção sem perder o original |
+| 3 · Sorteio | Mix Shuffle, histórico persistente e recuperação | Novas perguntas têm prioridade após reiniciar. Simular falta de candidatas, falha e restauração |
+| 4 · Produção | Geração de questões por tema, configuração de voz local e interface completa | Revisar, ouvir, aprovar e aplicar uma coleção sem retrabalho de áudio |
+
+**Primeiro passo de código** — implementar a rotina de descoberta somente leitura e seu teste em uma instalação fictícia. Depois, conectar o seletor de executável e usar a saída da descoberta para montar a primeira prévia.
+
+## Referência visual da interface · V4.1
+
+Os arquivos vetoriais da identidade visual estão em [assets/brand](assets/brand/). Use o [emblema original](assets/brand/logo.svg) no menu lateral e a [mascote simplificada](assets/brand/favicon.svg) como favicon.
+
+Na etapa 4, usar o [mockup interativo V4.1](docs/mockups/tmp2-br-v4.1.html) como referência para o layout, a identidade visual e a navegação. Para explorá-lo, abra o arquivo HTML localmente no navegador. Ele funciona offline, sem servidor ou instalação.
+
+- Preservar o menu lateral com a mascote, a paleta bordô e os detalhes em dourado. Em telas estreitas, o menu fica compacto.
+- Iniciar com **Pergaminho clássico** e **Listras planas**. Em Aparência, permitir combinar os três temas dos cartões (clássico, suave e noite) com os dois fundos (listras planas e cortinas com relevo).
+- Conferir os fluxos entre Biblioteca e Fix Questions, entre Mix Shuffle e Histórico e a seleção de modelos de texto e voz em Modelos.
+
+O mockup é documentação de design. Os dados e modelos são fictícios, as ações são simuladas e recarregar a página reinicia a demonstração. As regras de validação, aplicação e restauração descritas neste README continuam valendo para a implementação.
+
+## Regras de trabalho
+
+Na Fase 0, a instalação escolhida pelo usuário é consultada em modo somente leitura. Usar o seletor como entrada da interface e dados sintéticos no desenvolvimento automatizado. Instalar ou selecionar um modelo de voz local para a prova controlada. A confirmação de aplicação autoriza a primeira escrita no jogo.
+
+Manter código de leitura, serviços e interface separados. Usar testes sintéticos independentes de Steam, rede e arquivos reais. Ao haver código Python, executar Pytest e Ruff a cada incremento. Registrar decisões genéricas neste documento e detalhes reais apenas em notas privadas. Manter fora do Git referências, material proprietário, caminhos pessoais, mapeamentos, backups, bancos locais, caches e modelos. Auditar o índice antes de publicar.
