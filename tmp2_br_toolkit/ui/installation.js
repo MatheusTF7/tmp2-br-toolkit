@@ -16,7 +16,50 @@ function setBusy(busy) {
   scan.disabled = busy || !hasSelection;
 }
 
-window.addEventListener('pywebviewready', () => setBusy(false));
+function renderInventory(inventory) {
+  const { directories, files, skipped } = inventory;
+  const paths = directories.map(directory => `${directory}/`).concat(files);
+  const limited = paths.length > 100 ? ' · Primeiros 100 caminhos exibidos' : '';
+  counts.textContent = `${directories.length} pasta(s) · ${files.length} arquivo(s) · ${skipped.length} item(ns) ignorado(s)${limited}`;
+  entries.replaceChildren(...paths.slice(0, 100).map(path => {
+    const item = document.createElement('li');
+    item.textContent = path;
+    return item;
+  }));
+  results.hidden = false;
+  scan.textContent = 'Atualizar inventário';
+}
+
+function showSelection(selection) {
+  if (!selection.root) return;
+
+  hasSelection = true;
+  selectionLabel.textContent = selection.executable || 'Pasta do jogo selecionada';
+  root.textContent = selection.root;
+  root.hidden = false;
+  results.hidden = true;
+  scan.textContent = 'Ler instalação';
+
+  if (selection.inventory) {
+    renderInventory(selection.inventory);
+    status.textContent = 'Inventário em cache. Atualize se os arquivos tiverem mudado.';
+  } else if (selection.executable) {
+    status.textContent = 'Para ler só o TMP2, abra Selecionar pasta do jogo e escolha a subpasta do jogo.';
+  } else {
+    status.textContent = 'Confira a pasta e selecione Ler instalação. A leitura é local.';
+  }
+  if (selection.warning) status.textContent = selection.warning;
+}
+
+window.addEventListener('pywebviewready', async () => {
+  try {
+    showSelection(await window.pywebview.api.load_installation());
+  } catch (error) {
+    status.textContent = `Falha ao recuperar a instalação salva. ${error.message}`;
+  } finally {
+    setBusy(false);
+  }
+});
 
 async function chooseSource(method) {
   setBusy(true);
@@ -25,14 +68,7 @@ async function chooseSource(method) {
     if (selection.cancelled) return;
     if (selection.error) throw new Error(selection.error);
 
-    hasSelection = true;
-    selectionLabel.textContent = selection.executable || 'Pasta do jogo selecionada';
-    root.textContent = selection.root;
-    root.hidden = false;
-    results.hidden = true;
-    status.textContent = selection.executable
-      ? 'Para ler só o TMP2, abra Selecionar pasta do jogo e escolha a subpasta do jogo.'
-      : 'Confira a pasta e selecione Ler instalação. A leitura é local.';
+    showSelection(selection);
   } catch (error) {
     status.textContent = `Falha ao selecionar a origem. ${error.message}`;
   } finally {
@@ -45,25 +81,16 @@ chooseExecutable.addEventListener('click', () => chooseSource('choose_executable
 
 scan.addEventListener('click', async () => {
   setBusy(true);
-  results.hidden = true;
   status.textContent = 'Lendo a instalação…';
   try {
     const inventory = await window.pywebview.api.scan_installation();
     if (inventory.error) throw new Error(inventory.error);
 
-    const { directories, files, skipped } = inventory;
-    const paths = directories.map(directory => `${directory}/`).concat(files);
-    const limited = paths.length > 100 ? ' · Primeiros 100 caminhos exibidos' : '';
-    counts.textContent = `${directories.length} pasta(s) · ${files.length} arquivo(s) · ${skipped.length} item(ns) ignorado(s)${limited}`;
-    entries.replaceChildren(...paths.slice(0, 100).map(path => {
-      const item = document.createElement('li');
-      item.textContent = path;
-      return item;
-    }));
-    status.textContent = 'Leitura concluída.';
-    results.hidden = false;
+    renderInventory(inventory);
+    status.textContent = inventory.warning || 'Leitura concluída.';
   } catch (error) {
-    status.textContent = `Falha ao ler a instalação. ${error.message}`;
+    const cached = results.hidden ? '' : ' O inventário anterior continua exibido.';
+    status.textContent = `Falha ao ler a instalação. ${error.message}${cached}`;
   } finally {
     setBusy(false);
   }

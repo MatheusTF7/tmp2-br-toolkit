@@ -4,6 +4,7 @@ from pathlib import Path
 
 import webview
 
+from .installation_state import default_state_path, load_state, save_state
 from .inventory import (
     inventory_folder,
     inventory_installation,
@@ -13,10 +14,48 @@ from .inventory import (
 
 
 class InstallationApi:
-    def __init__(self):
+    def __init__(self, state_path: Path | None = None):
         self._window = None
-        self._folder = None
-        self._executable = None
+        self._state_path = state_path if state_path is not None else default_state_path()
+        self._source, self._inventory = load_state(self._state_path)
+
+    def load_installation(self):
+        if self._source is None:
+            return {}
+
+        try:
+            self._resolve_source()
+        except (OSError, RuntimeError, ValueError):
+            return {**self._source, "warning": "Local salvo indisponível. Confira o caminho ou selecione outro."}
+
+        return {**self._source, "inventory": self._inventory}
+
+    def _resolve_source(self):
+        root = Path(self._source["root"])
+        executable = self._source["executable"]
+        if executable:
+            executable_path = resolve_executable(root / executable)
+            current_root = executable_path.parent
+        else:
+            executable_path = None
+            current_root = resolve_folder(root)
+        if current_root != root:
+            raise ValueError("A pasta mudou de destino. Selecione a instalação novamente.")
+        return root, executable_path
+
+    def _persist(self):
+        try:
+            save_state(self._state_path, self._source, self._inventory)
+        except OSError:
+            return {"warning": "Não foi possível salvar a seleção e o cache neste computador."}
+        return {}
+
+    def _select(self, folder: Path, executable: str | None):
+        source = {"root": str(folder), "executable": executable}
+        if source != self._source:
+            self._inventory = None
+        self._source = source
+        return {**source, "inventory": self._inventory, **self._persist()}
 
     def choose_executable(self):
         paths = self._window.create_file_dialog(
@@ -30,13 +69,11 @@ class InstallationApi:
         except (OSError, RuntimeError, ValueError) as error:
             return {"error": str(error)}
 
-        self._executable = executable
-        self._folder = executable.parent
-        return {"root": str(self._folder), "executable": executable.name}
+        return self._select(executable.parent, executable.name)
 
     def choose_folder(self):
         paths = self._window.create_file_dialog(
-            webview.FileDialog.FOLDER, directory=str(self._folder or "")
+            webview.FileDialog.FOLDER, directory=self._source["root"] if self._source else ""
         )
         if not paths:
             return {"cancelled": True}
@@ -46,24 +83,24 @@ class InstallationApi:
         except (OSError, RuntimeError, ValueError) as error:
             return {"error": str(error)}
 
-        self._folder = folder
-        self._executable = None
-        return {"root": str(folder), "executable": None}
+        return self._select(folder, None)
 
     def scan_installation(self):
-        if self._folder is None:
+        if self._source is None:
             return {"error": "Selecione a pasta do jogo ou um executável."}
 
         try:
-            if self._executable is not None:
-                return inventory_installation(self._executable)
-            return inventory_folder(self._folder)
+            root, executable = self._resolve_source()
+            self._inventory = (
+                inventory_installation(executable) if executable else inventory_folder(root)
+            )
         except (OSError, ValueError, RuntimeError) as error:
             return {"error": str(error)}
 
+        return {**self._inventory, **self._persist()}
 
-def create_window():
-    api = InstallationApi()
+def create_window(state_path: Path | None = None):
+    api = InstallationApi(state_path)
     page = Path(__file__).resolve().parent / "ui" / "index.html"
     window = webview.create_window(
         "TMP2 BR Toolkit", url=page.as_uri(), js_api=api, width=960, height=720,

@@ -32,6 +32,8 @@ Use o mesmo comando nas próximas execuções. Ele abre a janela desktop **TMP2 
 - Se você já tem a pasta do TMP2, clique em **Selecionar pasta do jogo**, escolha a pasta e clique em **Ler instalação**. A pasta pode conter apenas os arquivos do jogo.
 - Se você tem o executável do Jackbox Starter Pack, clique em **Selecionar executável**. Em seguida, use **Selecionar pasta do jogo** para abrir o seletor na raiz do pacote e escolher a subpasta do TMP2. Confira o caminho exibido antes de ler a instalação.
 
+O aplicativo salva a última seleção assim que você escolhe a origem. Depois da primeira leitura, o inventário também fica salvo em `%LOCALAPPDATA%\TMP2 BR Toolkit\installation.json`. Ao reabrir a janela, o resultado é carregado do cache. Use **Atualizar inventário** quando a estrutura ou os arquivos da instalação tiverem mudado.
+
 ### Testar com um arquivo fictício
 
 Com a janela aberta, use outro PowerShell para criar um `Exemplo.exe` fictício em uma pasta temporária exclusiva para o teste.
