@@ -25,8 +25,9 @@ aside {
 
 aside strong { display: block; margin-top: 9px; color: #efcb91; letter-spacing: .13em; }
 aside strong span { display: block; color: #c9a8ae; font-size: .78rem; font-weight: 500; }
-nav { margin-top: 36px; }
-nav span { display: block; padding: 9px; border: 1px solid #95675c; border-radius: 5px; background: #391e2b; }
+nav { display: grid; gap: 8px; margin-top: 36px; }
+nav button { width: 100%; }
+nav button[aria-current="page"] { border-color: #95675c; background: #391e2b; }
 
 main { width: min(100%, 930px); padding: clamp(22px, 5vw, 56px); }
 header { margin-bottom: 28px; }
@@ -73,6 +74,9 @@ li { margin-bottom: 5px; }
 #comparison ol { padding-left: 22px; }
 audio { width: 100%; }
 #current-script-panel, #introduction { margin: 12px 0; }
+#voice-name { margin: 14px 0 0; }
+#voice-progress { display: block; width: 100%; margin-top: 8px; accent-color: #662b40; }
+#voice-error { color: #84223b; }
 
 @media (max-width: 690px) {
   body { grid-template-columns: 124px minmax(0, 1fr); }

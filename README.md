@@ -27,6 +27,12 @@ python -m venv .venv
 
 Use o mesmo comando nas próximas execuções. Ele abre a janela desktop **TMP2 BR Toolkit**.
 
+### Baixar a voz de narração
+
+Na barra lateral, abra **Modelos** e clique em **Baixar modelo**. A voz **Faber** é para português do Brasil e ocupa cerca de 63 MB. O aplicativo mostra o progresso, verifica a integridade dos arquivos e guarda o modelo em `%LOCALAPPDATA%\TMP2 BR Toolkit\models`. Ao reabrir a aplicação, a voz instalada continua disponível. Para liberar espaço, use **Remover modelo**.
+
+O download inclui os pesos ONNX, a configuração e a ficha do modelo. A síntese local será integrada no próximo incremento. [Ficha da voz Faber](https://huggingface.co/rhasspy/piper-voices/blob/0ca208afc2a2ee102b1e961e72e0a7e4907be3d0/pt/pt_BR/faber/medium/MODEL_CARD) · [Documentação de vozes do Piper](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/VOICES.md)
+
 ### Selecionar a instalação
 
 - Se você já tem a pasta do TMP2, clique em **Selecionar pasta do jogo**, escolha a pasta e clique em **Ler instalação**. A pasta pode conter apenas os arquivos do jogo.
@@ -161,7 +167,7 @@ python -m tmp2_br_toolkit.inventory --folder 'C:\instalacao-ficticia\Jogo-exempl
 python -m tmp2_br_toolkit.inventory 'C:\instalacao-ficticia\Exemplo.exe'
 ```
 
-**Próximo passo de código** — gerar em modo local a narração em PT-BR de uma pergunta do catálogo, ouvir a prévia e validar o arquivo resultante no formato exigido pela posição antes da prova controlada.
+**Próximo passo de código** — conectar a voz instalada ao Piper, gerar localmente a narração de uma pergunta do catálogo e validar o áudio na prévia antes da prova controlada.
 
 ## Interface desktop no Windows
 

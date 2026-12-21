@@ -18,6 +18,7 @@ from .question_preview import (
     discover_positions,
     load_catalog,
 )
+from .voice_models import VoiceModelManager
 
 
 class InstallationApi:
@@ -27,6 +28,16 @@ class InstallationApi:
         self._source, self._inventory = load_state(self._state_path)
         self._catalog = []
         self._discovery = None
+        self._models = VoiceModelManager(self._state_path.parent / "models")
+
+    def get_voice_model(self):
+        return self._models.status()
+
+    def download_voice_model(self):
+        return self._models.start_download()
+
+    def remove_voice_model(self):
+        return self._models.remove()
 
     def load_installation(self):
         if self._source is None:
