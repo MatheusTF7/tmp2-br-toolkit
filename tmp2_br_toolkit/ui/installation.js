@@ -7,13 +7,34 @@ const status = document.querySelector('#status');
 const results = document.querySelector('#results');
 const counts = document.querySelector('#counts');
 const entries = document.querySelector('#entries');
+const chooseCatalog = document.querySelector('#choose-catalog');
+const useBundled = document.querySelector('#use-bundled');
+const catalogFormat = document.querySelector('#catalog-format');
+const catalogExample = document.querySelector('#catalog-example');
+const build = document.querySelector('#build-preview');
+const previewStatus = document.querySelector('#preview-status');
+const previewChoices = document.querySelector('#preview-choices');
+const positionField = document.querySelector('#position-field');
+const positions = document.querySelector('#preview-position');
+const questions = document.querySelector('#preview-question');
+const blockedPositions = document.querySelector('#blocked-positions');
+const blockedList = document.querySelector('#blocked-list');
+const comparison = document.querySelector('#comparison');
+const currentQuestion = document.querySelector('#current-question');
+const originalAudio = document.querySelector('#original-audio');
 
 let hasSelection = false;
+let exampleLoaded = false;
 
 function setBusy(busy) {
   chooseFolder.disabled = busy;
   chooseExecutable.disabled = busy;
   scan.disabled = busy || !hasSelection;
+  chooseCatalog.disabled = busy;
+  useBundled.disabled = busy;
+  build.disabled = busy || previewChoices.hidden;
+  positions.disabled = busy;
+  questions.disabled = busy;
 }
 
 function renderInventory(inventory) {
@@ -69,6 +90,7 @@ async function chooseSource(method) {
     if (selection.error) throw new Error(selection.error);
 
     showSelection(selection);
+    await refreshPositions();
   } catch (error) {
     status.textContent = `Falha ao selecionar a origem. ${error.message}`;
   } finally {
@@ -88,9 +110,119 @@ scan.addEventListener('click', async () => {
 
     renderInventory(inventory);
     status.textContent = inventory.warning || 'Leitura concluída.';
+    await refreshPositions();
   } catch (error) {
     const cached = results.hidden ? '' : ' O inventário anterior continua exibido.';
     status.textContent = `Falha ao ler a instalação. ${error.message}${cached}`;
+  } finally {
+    setBusy(false);
+  }
+});
+
+function clearComparison() {
+  comparison.hidden = true;
+  originalAudio.removeAttribute('src');
+  originalAudio.load();
+}
+
+function populate(select, items) {
+  select.replaceChildren(...items.map(item => new Option(item.prompt, item.id)));
+}
+
+function showPositions(result) {
+  clearComparison();
+  const available = result.positions.length > 0;
+  positionField.hidden = !available;
+  populate(positions, result.positions);
+  build.textContent = available ? 'Montar prévia' : 'Ver pergunta';
+  blockedPositions.hidden = result.blocked.length === 0;
+  blockedPositions.open = !available;
+  blockedList.replaceChildren(...result.blocked.map(item => {
+    const entry = document.createElement('li');
+    entry.textContent = `${item.position}: ${item.reason}`;
+    return entry;
+  }));
+  previewStatus.textContent = available
+    ? 'Selecione a posição e a pergunta do catálogo.'
+    : 'Catálogo carregado. Nenhuma posição compatível está disponível para comparar.';
+}
+
+async function refreshPositions() {
+  if (!previewChoices.hidden) {
+    showPositions(await window.pywebview.api.get_preview_positions());
+  }
+}
+
+catalogFormat.addEventListener('toggle', async () => {
+  if (!catalogFormat.open || exampleLoaded) return;
+  try {
+    const result = await window.pywebview.api.get_catalog_example();
+    if (result.error) throw new Error(result.error);
+    catalogExample.textContent = JSON.stringify(result.example, null, 2);
+    exampleLoaded = true;
+  } catch (error) {
+    catalogExample.textContent = `Falha ao carregar o exemplo. ${error.message}`;
+  }
+});
+
+async function selectCatalog(method) {
+  setBusy(true);
+  try {
+    const result = await window.pywebview.api[method]();
+    if (result.cancelled) return;
+    if (result.error) throw new Error(result.error);
+
+    populate(questions, result.questions);
+    previewChoices.hidden = false;
+    showPositions(result);
+  } catch (error) {
+    previewStatus.textContent = error.message;
+  } finally {
+    setBusy(false);
+  }
+}
+
+chooseCatalog.addEventListener('click', () => selectCatalog('choose_preview_catalog'));
+useBundled.addEventListener('click', () => selectCatalog('use_bundled_catalog'));
+
+for (const select of [positions, questions]) {
+  select.addEventListener('change', clearComparison);
+}
+
+function renderQuestion(prefix, question) {
+  document.querySelector(`#${prefix}-prompt`).textContent = question.prompt;
+  const options = document.querySelector(`#${prefix}-options`);
+  options.replaceChildren(...question.options.map((option, index) => {
+    const item = document.createElement('li');
+    item.textContent = option;
+    if (index === question.correctIndex) {
+      const answer = document.createElement('strong');
+      answer.textContent = ' · Correta';
+      item.append(answer);
+    }
+    return item;
+  }));
+}
+
+build.addEventListener('click', async () => {
+  setBusy(true);
+  clearComparison();
+  try {
+    const result = await window.pywebview.api.preview_question(positions.value, questions.value);
+    if (result.error) throw new Error(result.error);
+
+    currentQuestion.hidden = !result.current;
+    comparison.classList.toggle('catalog-only', currentQuestion.hidden);
+    if (result.current) {
+      renderQuestion('current', result.current);
+      originalAudio.src = `data:audio/wav;base64,${result.originalAudio}`;
+    }
+    renderQuestion('replacement', result.replacement);
+    document.querySelector('#replacement-script').textContent = result.replacement.narrationScript;
+    comparison.hidden = false;
+    if (result.current) previewStatus.textContent = 'Prévia em modo somente leitura.';
+  } catch (error) {
+    previewStatus.textContent = error.message;
   } finally {
     setBusy(false);
   }

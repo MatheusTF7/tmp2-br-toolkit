@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "locale": "pt-BR",
+  "questions": [
+    {
+      "id": "geografia-001",
+      "topic": "Geografia",
+      "prompt": "Qual é a capital do estado do Ceará?",
+      "options": [
+        { "id": "a", "text": "Sobral" },
+        { "id": "b", "text": "Fortaleza" },
+        { "id": "c", "text": "Juazeiro do Norte" },
+        { "id": "d", "text": "Crato" }
+      ],
+      "correctOptionId": "b",
+      "narrationScript": "Você sabe dizer qual é a capital do Ceará?"
+    },
+    {
+      "id": "ciencias-001",
+      "topic": "Ciências",
+      "prompt": "Qual gás as plantas absorvem do ar para realizar a fotossíntese?",
+      "options": [
+        { "id": "a", "text": "Hélio" },
+        { "id": "b", "text": "Argônio" },
+        { "id": "c", "text": "Dióxido de carbono" },
+        { "id": "d", "text": "Hidrogênio" }
+      ],
+      "correctOptionId": "c",
+      "narrationScript": "Qual gás as plantas absorvem do ar para realizar a fotossíntese?"
+    },
+    {
+      "id": "matematica-001",
+      "topic": "Matemática",
+      "prompt": "Quantas faces tem um cubo?",
+      "options": [
+        { "id": "a", "text": "Seis" },
+        { "id": "b", "text": "Quatro" },
+        { "id": "c", "text": "Oito" },
+        { "id": "d", "text": "Doze" }
+      ],
+      "correctOptionId": "a",
+      "narrationScript": "Quantas faces tem um cubo?"
+    },
+    {
+      "id": "astronomia-001",
+      "topic": "Astronomia",
+      "prompt": "Qual é o maior planeta do Sistema Solar?",
+      "options": [
+        { "id": "a", "text": "Terra" },
+        { "id": "b", "text": "Netuno" },
+        { "id": "c", "text": "Saturno" },
+        { "id": "d", "text": "Júpiter" }
+      ],
+      "correctOptionId": "d",
+      "narrationScript": "Qual é o maior planeta do Sistema Solar?"
+    },
+    {
+      "id": "artes-001",
+      "topic": "Artes",
+      "prompt": "Qual instrumento de percussão é formado por pequenas peças em forma de concha que se batem com os dedos?",
+      "options": [
+        { "id": "a", "text": "Clarinete" },
+        { "id": "b", "text": "Castanholas" },
+        { "id": "c", "text": "Harpa" },
+        { "id": "d", "text": "Pandeiro" }
+      ],
+      "correctOptionId": "b",
+      "narrationScript": "Que instrumento de percussão tem peças de madeira que se batem com o movimento dos dedos?"
+    }
+  ]
+}

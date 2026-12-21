@@ -45,6 +45,8 @@ header p, #status { color: #e0c6cd; }
   padding: clamp(17px, 3vw, 27px);
 }
 
+.card + .card { margin-top: 16px; }
+
 .path { font-family: Consolas, monospace; font-size: .86rem; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 19px; }
 button { border: 1px solid #876267; border-radius: 5px; padding: 9px 13px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
@@ -58,7 +60,21 @@ summary { cursor: pointer; }
 ul { padding-left: 20px; }
 li { margin-bottom: 5px; }
 
+#preview-status:empty { display: none; }
+#catalog-example { max-height: 20rem; overflow: auto; white-space: pre-wrap; padding: 12px; background: #e6d2b9; border-radius: 5px; }
+#preview-choices { display: grid; gap: 12px; margin-top: 14px; }
+#preview-choices label { display: grid; gap: 4px; }
+#preview-choices select { width: 100%; padding: 7px; font: inherit; }
+#preview-choices button { justify-self: start; }
+#comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+#comparison.catalog-only { grid-template-columns: 1fr; }
+#comparison section { border: 1px solid #b18b62; border-radius: 6px; padding: 13px; overflow-wrap: anywhere; }
+#comparison h3, #comparison h4 { margin: 0; }
+#comparison ol { padding-left: 22px; }
+audio { width: 100%; }
+
 @media (max-width: 690px) {
   body { grid-template-columns: 124px minmax(0, 1fr); }
   aside { padding: 26px 12px; }
+  #comparison { grid-template-columns: 1fr; }
 }

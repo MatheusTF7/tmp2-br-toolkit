@@ -6,7 +6,7 @@ Plano de retomada de 21/12/2026 · Nome do repositório `tmp2-br-toolkit`
 
 Criar uma ferramenta local para revisar e renovar as perguntas de Trivia Murder Party 2 em português brasileiro. O jogador escolhe uma lista e o tamanho do lote. O programa sorteia perguntas aprovadas, mostra o que vai mudar e, mediante confirmação, substitui apenas posições compatíveis. O catálogo do programa pode crescer sem aumentar o número de posições do jogo.
 
-**Estado atual** — Fase 0. A janela desktop permite selecionar a pasta do jogo ou o executável do pacote, conferir a raiz e ler o inventário em modo somente leitura. A descoberta dos vínculos entre perguntas e áudios e a validação em partida estão previstas nas próximas etapas.
+**Estado atual** — Fase 0. A janela desktop lê e salva o inventário local. Uma instalação fictícia permite testar a descoberta de perguntas e áudios e conferir a primeira prévia em modo somente leitura. A identificação dos formatos reais e a validação em partida estão previstas nas próximas etapas.
 
 ## Executar no Windows
 
@@ -52,6 +52,21 @@ $executavelTeste
 
 O aplicativo usa o caminho selecionado para localizar a pasta e ler o inventário. O arquivo fictício serve apenas como referência de localização.
 
+### Ver o catálogo e testar a comparação
+
+Em **Catálogo de perguntas**, clique em **Usar catálogo inicial** ou **Importar catálogo JSON**. Selecione uma pergunta e clique em **Ver pergunta** para conferir as alternativas, o gabarito e o roteiro. Esse fluxo está disponível mesmo sem uma instalação selecionada.
+
+Na raiz do repositório, crie um exemplo com uma pergunta, um áudio WAV de teste e um catálogo próprio.
+
+```powershell
+$exemplo = Join-Path $env:TEMP "tmp2-br-previa-$([guid]::NewGuid())"
+.\.venv\Scripts\python.exe -m tmp2_br_toolkit.preview_demo $exemplo
+```
+
+1. Na janela, selecione a subpasta `instalacao` do exemplo e clique em **Ler instalação**.
+2. Em **Catálogo de perguntas**, clique em **Usar catálogo inicial** para carregar cinco perguntas prontas. Para testar a importação manual, clique em **Importar catálogo JSON** e escolha `catalogo.json` na raiz do exemplo. A opção **Ver exemplo de JSON** mostra a estrutura aceita.
+3. Selecione a posição e a pergunta do catálogo e clique em **Montar prévia**. Confira o enunciado, as alternativas e o gabarito lado a lado. O áudio da posição é um tom de teste. A nova pergunta aparece com o roteiro que será enviado ao TTS.
+
 ## O que sabemos
 
 A cópia analisada já tem localização brasileira, enunciados, alternativas, marcações de acerto e recursos de voz. Há casos em que a fala difere do texto exibido. Também encontramos alternativas idênticas com marcações de acerto diferentes. Isso justifica começar pela revisão do conteúdo em português e manter roteiros de voz independentes.
@@ -71,6 +86,8 @@ O primeiro incremento começa com a seleção da pasta do jogo ou do `.exe` do p
 5. **Provar uma troca real.** Com autorização explícita e o jogo fechado, guardar os originais dos arquivos afetados e aplicar uma única troca. Em sala privada, conferir o enunciado e as alternativas no anfitrião e nos celulares, confirmar a pontuação da resposta correta e ouvir a narração. Restaurar os originais e confirmar a igualdade byte a byte.
 
 ### Contrato do catálogo próprio
+
+[Catálogo inicial com cinco perguntas](tmp2_br_toolkit/catalogo-inicial.json). A interface pode carregá-lo diretamente, e o arquivo também pode ser importado ou usado como modelo para um catálogo próprio.
 
 Este exemplo é um formato inicial para a biblioteca. A ordem das alternativas segue o array e `correctOptionId` aponta para uma única alternativa. A versão descreve o formato do catálogo. Os vínculos com a instalação são resolvidos na prévia.
 
@@ -142,7 +159,7 @@ python -m tmp2_br_toolkit.inventory --folder 'C:\instalacao-ficticia\Jogo-exempl
 python -m tmp2_br_toolkit.inventory 'C:\instalacao-ficticia\Exemplo.exe'
 ```
 
-**Próximo passo de código** — usar o inventário para reconhecer uma pergunta e seu áudio em uma instalação fictícia e montar a primeira prévia do catálogo próprio na janela desktop.
+**Próximo passo de código** — implementar a identificação do formato local do TMP2 e usar a mesma prévia para validar os vínculos encontrados. A geração da nova narração em PT-BR integra a prova controlada.
 
 ## Interface desktop no Windows
 

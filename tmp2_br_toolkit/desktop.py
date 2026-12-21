@@ -11,6 +11,13 @@ from .inventory import (
     resolve_executable,
     resolve_folder,
 )
+from .question_preview import (
+    BUNDLED_CATALOG,
+    build_preview,
+    catalog_example,
+    discover_positions,
+    load_catalog,
+)
 
 
 class InstallationApi:
@@ -18,6 +25,7 @@ class InstallationApi:
         self._window = None
         self._state_path = state_path if state_path is not None else default_state_path()
         self._source, self._inventory = load_state(self._state_path)
+        self._catalog = []
 
     def load_installation(self):
         if self._source is None:
@@ -98,6 +106,56 @@ class InstallationApi:
             return {"error": str(error)}
 
         return {**self._inventory, **self._persist()}
+
+    def choose_preview_catalog(self):
+        paths = self._window.create_file_dialog(
+            webview.FileDialog.OPEN, file_types=("Catálogo JSON (*.json)",)
+        )
+        if not paths:
+            return {"cancelled": True}
+        return self._open_preview_catalog(Path(paths[0]))
+
+    def use_bundled_catalog(self):
+        return self._open_preview_catalog(BUNDLED_CATALOG)
+
+    def get_catalog_example(self):
+        try:
+            return {"example": catalog_example()}
+        except (OSError, TypeError, ValueError) as error:
+            return {"error": str(error)}
+
+    def _open_preview_catalog(self, path: Path):
+        try:
+            self._catalog = load_catalog(path)
+        except (OSError, TypeError, ValueError) as error:
+            return {"error": str(error)}
+        return {"questions": self._catalog, **self.get_preview_positions()}
+
+    def get_preview_positions(self):
+        if self._inventory is None:
+            return {"positions": [], "blocked": []}
+
+        try:
+            self._resolve_source()
+        except (OSError, RuntimeError, ValueError):
+            return {"positions": [], "blocked": []}
+        return discover_positions(self._inventory)
+
+    def preview_question(self, position_id, question_id):
+        question = next((item for item in self._catalog if item["id"] == question_id), None)
+        if question is None:
+            return {"error": "Importe um catálogo e selecione uma pergunta."}
+        if not position_id:
+            return {"replacement": question}
+        if self._inventory is None:
+            return {"error": "Leia a instalação para comparar com uma posição."}
+
+        try:
+            self._resolve_source()
+            return build_preview(self._inventory, position_id, question)
+        except (OSError, RuntimeError, ValueError) as error:
+            return {"error": str(error)}
+
 
 def create_window(state_path: Path | None = None):
     api = InstallationApi(state_path)

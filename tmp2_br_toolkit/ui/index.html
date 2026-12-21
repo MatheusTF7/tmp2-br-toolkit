@@ -37,6 +37,45 @@
         <ul id="entries" class="path"></ul>
       </details>
     </section>
+    <section id="preview" class="card" aria-labelledby="preview-title">
+      <h2 id="preview-title">Catálogo de perguntas</h2>
+      <p>Use o catálogo inicial ou importe seu próprio JSON. Com uma posição compatível, você pode comparar as duas perguntas.</p>
+      <div class="actions">
+        <button id="use-bundled" type="button" disabled>Usar catálogo inicial</button>
+        <button id="choose-catalog" type="button" disabled>Importar catálogo JSON</button>
+      </div>
+      <details id="catalog-format">
+        <summary>Ver exemplo de JSON</summary>
+        <p>Use um ID único por pergunta e por alternativa dentro da pergunta. O campo <code>correctOptionId</code> deve apontar para o ID da alternativa correta. O campo <code>narrationScript</code> contém o roteiro que será narrado. O tema é opcional.</p>
+        <pre id="catalog-example" class="path"></pre>
+      </details>
+      <p id="preview-status" role="status" aria-live="polite"></p>
+      <details id="blocked-positions" hidden>
+        <summary>Posições bloqueadas</summary>
+        <ul id="blocked-list"></ul>
+      </details>
+      <div id="preview-choices" hidden>
+        <label id="position-field" hidden>Posição de origem <select id="preview-position"></select></label>
+        <label>Pergunta do catálogo <select id="preview-question"></select></label>
+        <button id="build-preview" class="primary" type="button" disabled>Montar prévia</button>
+      </div>
+      <div id="comparison" hidden>
+        <section id="current-question" hidden>
+          <h3>Pergunta da posição</h3>
+          <p id="current-prompt"></p>
+          <ol id="current-options"></ol>
+          <audio id="original-audio" controls aria-label="Áudio da posição" preload="metadata"></audio>
+        </section>
+        <section>
+          <h3>Pergunta do catálogo</h3>
+          <p id="replacement-prompt"></p>
+          <ol id="replacement-options"></ol>
+          <h4>Roteiro da narração</h4>
+          <p id="replacement-script"></p>
+          <p>Áudio da nova pergunta pendente.</p>
+        </section>
+      </div>
+    </section>
   </main>
 </body>
 </html>
