@@ -6,7 +6,7 @@ import argparse
 import json
 import os
 import stat
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 
 def is_link(metadata: os.stat_result) -> bool:
@@ -33,6 +33,18 @@ def resolve_folder(folder: Path) -> Path:
     if not folder.is_dir():
         raise ValueError("Selecione uma pasta do jogo.")
     return folder
+
+
+def listed_file(root: Path, files: set[str], name: str) -> Path:
+    relative = PurePosixPath(name)
+    if relative.is_absolute() or ".." in relative.parts or "\\" in name or ":" in name:
+        raise ValueError("Referência fora da pasta selecionada.")
+    if name not in files:
+        raise FileNotFoundError("Arquivo ausente no inventário. Atualize o inventário.")
+    path = root.joinpath(*relative.parts)
+    if path.resolve(strict=True) != path or is_link(path.lstat()) or not path.is_file():
+        raise ValueError("A referência precisa apontar para um arquivo regular da instalação.")
+    return path
 
 
 def inventory_installation(executable: Path) -> dict:

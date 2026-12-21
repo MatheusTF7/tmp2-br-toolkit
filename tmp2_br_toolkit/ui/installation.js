@@ -215,7 +215,8 @@ build.addEventListener('click', async () => {
     comparison.classList.toggle('catalog-only', currentQuestion.hidden);
     if (result.current) {
       renderQuestion('current', result.current);
-      originalAudio.src = `data:audio/wav;base64,${result.originalAudio}`;
+      const audioType = result.current.audioType || 'audio/wav';
+      originalAudio.src = `data:${audioType};base64,${result.originalAudio}`;
     }
     renderQuestion('replacement', result.replacement);
     document.querySelector('#replacement-script').textContent = result.replacement.narrationScript;

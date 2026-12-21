@@ -5,9 +5,10 @@ import json
 import unicodedata
 import wave
 from collections import Counter
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
-from .inventory import is_link
+from .inventory import listed_file
+from .local_question_reader import discover_local_position
 
 FIXTURE_SUFFIX = ".question-fixture.json"
 FIXTURE_FORMAT = "tmp2-br-toolkit.question-fixture.v1"
@@ -77,18 +78,6 @@ def load_catalog(path: Path) -> list[dict]:
     return validated
 
 
-def _listed_file(root: Path, files: set[str], name: str) -> Path:
-    relative = PurePosixPath(name)
-    if relative.is_absolute() or ".." in relative.parts or "\\" in name or ":" in name:
-        raise ValueError("Referência fora da pasta selecionada.")
-    if name not in files:
-        raise FileNotFoundError("Arquivo ausente no inventário. Atualize o inventário.")
-    path = root.joinpath(*relative.parts)
-    if path.resolve(strict=True) != path or is_link(path.lstat()) or not path.is_file():
-        raise ValueError("A referência precisa apontar para um arquivo regular da instalação.")
-    return path
-
-
 def _validate_position(data: dict, root: Path, files: set[str]) -> dict:
     if data.get("format") != FIXTURE_FORMAT or data.get("locale") != "pt-BR":
         raise ValueError("Formato de pergunta fictícia incompatível.")
@@ -110,7 +99,7 @@ def _validate_position(data: dict, root: Path, files: set[str]) -> dict:
         raise ValueError("A posição precisa apontar para uma narração WAV.")
 
     try:
-        path = _listed_file(root, files, audio[0])
+        path = listed_file(root, files, audio[0])
     except FileNotFoundError as error:
         raise ValueError("Narração obrigatória ausente. Atualize o inventário.") from error
     with wave.open(str(path), "rb") as clip:
@@ -121,14 +110,18 @@ def _validate_position(data: dict, root: Path, files: set[str]) -> dict:
 
 
 def discover_positions(inventory: dict) -> dict:
-    """Read only the synthetic records referenced by the existing file inventory."""
+    """Resolve supported positions from the existing file inventory."""
     root = Path(inventory["root"])
     files = set(inventory["files"])
     candidates = []
     blocked = []
-    for name in sorted(item for item in files if item.endswith(FIXTURE_SUFFIX)):
+    fixtures = sorted(item for item in files if item.endswith(FIXTURE_SUFFIX))
+    if not fixtures:
+        return discover_local_position(inventory)
+
+    for name in fixtures:
         try:
-            record = _read_object(_listed_file(root, files, name))
+            record = _read_object(listed_file(root, files, name))
             candidates.append((_text(record, "positionId"), name, record))
         except (OSError, ValueError, TypeError, RuntimeError) as error:
             blocked.append({"position": name, "reason": str(error)})
@@ -154,6 +147,6 @@ def build_preview(inventory: dict, position_id: str, question: dict) -> dict:
     if len(position["options"]) != len(question["options"]):
         raise ValueError("A pergunta do catálogo tem um número de alternativas diferente da posição.")
 
-    audio_path = _listed_file(Path(inventory["root"]), set(inventory["files"]), position["audio"])
+    audio_path = listed_file(Path(inventory["root"]), set(inventory["files"]), position["audio"])
     audio = base64.b64encode(audio_path.read_bytes()).decode("ascii")
     return {"current": position, "replacement": question, "originalAudio": audio}

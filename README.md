@@ -6,7 +6,7 @@ Plano de retomada de 21/12/2026 · Nome do repositório `tmp2-br-toolkit`
 
 Criar uma ferramenta local para revisar e renovar as perguntas de Trivia Murder Party 2 em português brasileiro. O jogador escolhe uma lista e o tamanho do lote. O programa sorteia perguntas aprovadas, mostra o que vai mudar e, mediante confirmação, substitui apenas posições compatíveis. O catálogo do programa pode crescer sem aumentar o número de posições do jogo.
 
-**Estado atual** — Fase 0. A janela desktop lê e salva o inventário local. Uma instalação fictícia permite testar a descoberta de perguntas e áudios e conferir a primeira prévia em modo somente leitura. A identificação dos formatos reais e a validação em partida estão previstas nas próximas etapas.
+**Estado atual** — Fase 0. A janela desktop lê e salva o inventário local. A prévia em modo somente leitura funciona com a instalação fictícia e pode mostrar uma posição real do TMP2 em PT-BR quando o leitor reconhece um vínculo inequívoco entre catálogo, pergunta, gabarito e áudio.
 
 ## Executar no Windows
 
@@ -55,6 +55,8 @@ O aplicativo usa o caminho selecionado para localizar a pasta e ler o inventári
 ### Ver o catálogo e testar a comparação
 
 Em **Catálogo de perguntas**, clique em **Usar catálogo inicial** ou **Importar catálogo JSON**. Selecione uma pergunta e clique em **Ver pergunta** para conferir as alternativas, o gabarito e o roteiro. Esse fluxo está disponível mesmo sem uma instalação selecionada.
+
+Para comparar com a instalação local do TMP2, selecione a pasta do jogo e leia o inventário. Depois, carregue o catálogo inicial. Se o leitor encontrar uma posição compatível em PT-BR com uma única narração, a opção **Montar prévia** mostra as duas perguntas. O leitor inicial exige que o texto exibido e o texto associado à narração coincidam para identificar essa posição.
 
 Na raiz do repositório, crie um exemplo com uma pergunta, um áudio WAV de teste e um catálogo próprio.
 
@@ -159,7 +161,7 @@ python -m tmp2_br_toolkit.inventory --folder 'C:\instalacao-ficticia\Jogo-exempl
 python -m tmp2_br_toolkit.inventory 'C:\instalacao-ficticia\Exemplo.exe'
 ```
 
-**Próximo passo de código** — implementar a identificação do formato local do TMP2 e usar a mesma prévia para validar os vínculos encontrados. A geração da nova narração em PT-BR integra a prova controlada.
+**Próximo passo de código** — ampliar a descoberta para distinguir o texto exibido do roteiro narrado e reconhecer posições que também têm uma introdução. A geração da nova narração em PT-BR integra a prova controlada.
 
 ## Interface desktop no Windows
 
