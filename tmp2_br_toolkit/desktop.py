@@ -26,6 +26,7 @@ class InstallationApi:
         self._state_path = state_path if state_path is not None else default_state_path()
         self._source, self._inventory = load_state(self._state_path)
         self._catalog = []
+        self._discovery = None
 
     def load_installation(self):
         if self._source is None:
@@ -62,6 +63,7 @@ class InstallationApi:
         source = {"root": str(folder), "executable": executable}
         if source != self._source:
             self._inventory = None
+            self._discovery = None
         self._source = source
         return {**source, "inventory": self._inventory, **self._persist()}
 
@@ -102,6 +104,7 @@ class InstallationApi:
             self._inventory = (
                 inventory_installation(executable) if executable else inventory_folder(root)
             )
+            self._discovery = None
         except (OSError, ValueError, RuntimeError) as error:
             return {"error": str(error)}
 
@@ -139,7 +142,9 @@ class InstallationApi:
             self._resolve_source()
         except (OSError, RuntimeError, ValueError):
             return {"positions": [], "blocked": []}
-        return discover_positions(self._inventory)
+        if self._discovery is None:
+            self._discovery = discover_positions(self._inventory)
+        return self._discovery
 
     def preview_question(self, position_id, question_id):
         question = next((item for item in self._catalog if item["id"] == question_id), None)
@@ -152,7 +157,9 @@ class InstallationApi:
 
         try:
             self._resolve_source()
-            return build_preview(self._inventory, position_id, question)
+            return build_preview(
+                self._inventory, position_id, question, discovery=self.get_preview_positions()
+            )
         except (OSError, RuntimeError, ValueError) as error:
             return {"error": str(error)}
 

@@ -22,6 +22,11 @@ const blockedList = document.querySelector('#blocked-list');
 const comparison = document.querySelector('#comparison');
 const currentQuestion = document.querySelector('#current-question');
 const originalAudio = document.querySelector('#original-audio');
+const currentScriptPanel = document.querySelector('#current-script-panel');
+const currentScript = document.querySelector('#current-script');
+const introduction = document.querySelector('#introduction');
+const introductionScript = document.querySelector('#introduction-script');
+const introductionAudio = document.querySelector('#introduction-audio');
 
 let hasSelection = false;
 let exampleLoaded = false;
@@ -121,19 +126,26 @@ scan.addEventListener('click', async () => {
 
 function clearComparison() {
   comparison.hidden = true;
-  originalAudio.removeAttribute('src');
-  originalAudio.load();
+  for (const audio of [originalAudio, introductionAudio]) {
+    audio.removeAttribute('src');
+    audio.load();
+  }
 }
 
-function populate(select, items) {
-  select.replaceChildren(...items.map(item => new Option(item.prompt, item.id)));
+function populate(select, items, label = item => item.prompt) {
+  select.replaceChildren(...items.map(item => new Option(label(item), item.id)));
 }
 
 function showPositions(result) {
   clearComparison();
   const available = result.positions.length > 0;
   positionField.hidden = !available;
-  populate(positions, result.positions);
+  populate(positions, result.positions, item => {
+    const labels = [item.prompt];
+    if (item.narrationScript && item.narrationScript !== item.prompt) labels.push('Roteiro distinto');
+    if (item.introduction) labels.push('Introdução');
+    return labels.join(' · ');
+  });
   build.textContent = available ? 'Montar prévia' : 'Ver pergunta';
   blockedPositions.hidden = result.blocked.length === 0;
   blockedPositions.open = !available;
@@ -216,7 +228,14 @@ build.addEventListener('click', async () => {
     if (result.current) {
       renderQuestion('current', result.current);
       const audioType = result.current.audioType || 'audio/wav';
+      currentScriptPanel.hidden = !result.current.narrationScript;
+      currentScript.textContent = result.current.narrationScript || '';
       originalAudio.src = `data:${audioType};base64,${result.originalAudio}`;
+      introduction.hidden = !result.current.introduction;
+      if (result.current.introduction) {
+        introductionScript.textContent = result.current.introduction.script;
+        introductionAudio.src = `data:${audioType};base64,${result.introductionAudio}`;
+      }
     }
     renderQuestion('replacement', result.replacement);
     document.querySelector('#replacement-script').textContent = result.replacement.narrationScript;

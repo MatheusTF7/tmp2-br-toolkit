@@ -72,6 +72,7 @@ li { margin-bottom: 5px; }
 #comparison h3, #comparison h4 { margin: 0; }
 #comparison ol { padding-left: 22px; }
 audio { width: 100%; }
+#current-script-panel, #introduction { margin: 12px 0; }
 
 @media (max-width: 690px) {
   body { grid-template-columns: 124px minmax(0, 1fr); }

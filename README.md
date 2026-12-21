@@ -6,7 +6,7 @@ Plano de retomada de 21/12/2026 · Nome do repositório `tmp2-br-toolkit`
 
 Criar uma ferramenta local para revisar e renovar as perguntas de Trivia Murder Party 2 em português brasileiro. O jogador escolhe uma lista e o tamanho do lote. O programa sorteia perguntas aprovadas, mostra o que vai mudar e, mediante confirmação, substitui apenas posições compatíveis. O catálogo do programa pode crescer sem aumentar o número de posições do jogo.
 
-**Estado atual** — Fase 0. A janela desktop lê e salva o inventário local. A prévia em modo somente leitura funciona com a instalação fictícia e pode mostrar uma posição real do TMP2 em PT-BR quando o leitor reconhece um vínculo inequívoco entre catálogo, pergunta, gabarito e áudio.
+**Estado atual** — Fase 0. A janela desktop lê e salva o inventário local. A prévia em modo somente leitura mostra as posições do TMP2 em PT-BR com vínculos reconhecidos entre catálogo, pergunta, gabarito e áudio. Quando disponível, exibe e reproduz a introdução separadamente.
 
 ## Executar no Windows
 
@@ -56,7 +56,7 @@ O aplicativo usa o caminho selecionado para localizar a pasta e ler o inventári
 
 Em **Catálogo de perguntas**, clique em **Usar catálogo inicial** ou **Importar catálogo JSON**. Selecione uma pergunta e clique em **Ver pergunta** para conferir as alternativas, o gabarito e o roteiro. Esse fluxo está disponível mesmo sem uma instalação selecionada.
 
-Para comparar com a instalação local do TMP2, selecione a pasta do jogo e leia o inventário. Depois, carregue o catálogo inicial. Se o leitor encontrar uma posição compatível em PT-BR com uma única narração, a opção **Montar prévia** mostra as duas perguntas. O leitor inicial exige que o texto exibido e o texto associado à narração coincidam para identificar essa posição.
+Para comparar com a instalação local do TMP2, selecione a pasta do jogo e leia o inventário. Depois, carregue o catálogo inicial. Selecione uma posição em PT-BR e clique em **Montar prévia**. A lista indica as posições com roteiro diferente do texto exibido e as que têm introdução. A prévia mostra os roteiros e reproduz os dois áudios quando disponíveis. Use **Atualizar inventário** após alterações na instalação para redescobrir os vínculos.
 
 Na raiz do repositório, crie um exemplo com uma pergunta, um áudio WAV de teste e um catálogo próprio.
 
@@ -161,7 +161,7 @@ python -m tmp2_br_toolkit.inventory --folder 'C:\instalacao-ficticia\Jogo-exempl
 python -m tmp2_br_toolkit.inventory 'C:\instalacao-ficticia\Exemplo.exe'
 ```
 
-**Próximo passo de código** — ampliar a descoberta para distinguir o texto exibido do roteiro narrado e reconhecer posições que também têm uma introdução. A geração da nova narração em PT-BR integra a prova controlada.
+**Próximo passo de código** — gerar em modo local a narração em PT-BR de uma pergunta do catálogo, ouvir a prévia e validar o arquivo resultante no formato exigido pela posição antes da prova controlada.
 
 ## Interface desktop no Windows
 

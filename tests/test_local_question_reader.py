@@ -1,3 +1,4 @@
+import base64
 import json
 import shutil
 import tempfile
@@ -59,3 +60,38 @@ class LocalQuestionReaderTests(unittest.TestCase):
         self.write_links(1)
         self.audio.unlink()
         self.assertFalse(discover_positions(inventory)["positions"])
+
+    def test_separates_displayed_text_narration_and_introduction(self):
+        data = json.loads(self.catalog.read_text(encoding="utf-8"))
+        original = data["fichas"][0]
+        original["abertura"] = "  "
+        record = {
+            **original,
+            "identificador": "segunda",
+            "texto_exibido": "Quanto é oito dividido por dois?",
+            "texto_falado": "Divida o número oito por dois.",
+            "abertura": "Hora da matemática.",
+        }
+        data["fichas"].extend([record, {**record, "identificador": "sem-intro"}])
+        self.catalog.write_text(json.dumps(data), encoding="utf-8")
+
+        audio_bytes = self.audio.read_bytes()
+        for label in ("segunda", "sem-intro"):
+            slot = self.slot.parent / label
+            slot.mkdir()
+            (slot / self.audio.name).write_bytes(audio_bytes)
+            links = [{"nome": self.audio.stem, "roteiro": record["texto_falado"]}]
+            if label == "segunda":
+                (slot / "abertura.bin").write_bytes(audio_bytes + b"intro")
+                links.append({"nome": "abertura", "roteiro": record["abertura"]})
+            (slot / self.links.name).write_text(json.dumps({"linhas": links}), encoding="utf-8")
+
+        inventory = inventory_folder(self.root)
+        discovery = discover_positions(inventory)
+        self.assertEqual([position["id"] for position in discovery["positions"]], ["segunda", "primeira"])
+        preview = build_preview(inventory, "segunda", load_catalog(BUNDLED_CATALOG)[0], discovery=discovery)
+        self.assertEqual(preview["current"]["prompt"], record["texto_exibido"])
+        self.assertEqual(preview["current"]["narrationScript"], record["texto_falado"])
+        self.assertEqual(preview["current"]["introduction"]["script"], record["abertura"])
+        self.assertEqual(base64.b64decode(preview["originalAudio"]), audio_bytes)
+        self.assertEqual(base64.b64decode(preview["introductionAudio"]), audio_bytes + b"intro")

@@ -139,14 +139,21 @@ def discover_positions(inventory: dict) -> dict:
     return {"positions": positions, "blocked": blocked}
 
 
-def build_preview(inventory: dict, position_id: str, question: dict) -> dict:
-    discovery = discover_positions(inventory)
+def build_preview(inventory: dict, position_id: str, question: dict, *, discovery: dict | None = None) -> dict:
+    if discovery is None:
+        discovery = discover_positions(inventory)
     position = next((item for item in discovery["positions"] if item["id"] == position_id), None)
     if position is None:
         raise ValueError("A posição selecionada está bloqueada ou indisponível.")
     if len(position["options"]) != len(question["options"]):
         raise ValueError("A pergunta do catálogo tem um número de alternativas diferente da posição.")
 
-    audio_path = listed_file(Path(inventory["root"]), set(inventory["files"]), position["audio"])
+    root = Path(inventory["root"])
+    files = set(inventory["files"])
+    audio_path = listed_file(root, files, position["audio"])
     audio = base64.b64encode(audio_path.read_bytes()).decode("ascii")
-    return {"current": position, "replacement": question, "originalAudio": audio}
+    preview = {"current": position, "replacement": question, "originalAudio": audio}
+    if introduction := position.get("introduction"):
+        intro_path = listed_file(root, files, introduction["audio"])
+        preview["introductionAudio"] = base64.b64encode(intro_path.read_bytes()).decode("ascii")
+    return preview
