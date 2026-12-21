@@ -51,6 +51,10 @@ def load_state(path: Path) -> tuple[dict | None, dict | None]:
 
 
 def save_state(path: Path, source: dict, inventory: dict | None) -> None:
+    write_local_json(path, {"version": 1, "source": source, "inventory": inventory})
+
+
+def write_local_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary_path = None
     try:
@@ -58,7 +62,7 @@ def save_state(path: Path, source: dict, inventory: dict | None) -> None:
             mode="w", encoding="utf-8", dir=path.parent, delete=False
         ) as temporary:
             temporary_path = Path(temporary.name)
-            json.dump({"version": 1, "source": source, "inventory": inventory}, temporary)
+            json.dump(data, temporary)
         temporary_path.replace(path)
     finally:
         if temporary_path is not None:

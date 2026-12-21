@@ -68,9 +68,9 @@ O aplicativo usa o caminho selecionado para localizar a pasta e ler o inventári
 
 ### Ver o catálogo e testar a comparação
 
-Em **Catálogo de perguntas**, clique em **Usar catálogo inicial** ou **Importar catálogo JSON**. Selecione uma pergunta e clique em **Ver pergunta** para conferir as alternativas, o gabarito e o roteiro. Esse fluxo está disponível mesmo sem uma instalação selecionada.
+Em **Biblioteca**, clique em **Usar catálogo inicial** ou **Importar catálogo JSON**. Selecione uma pergunta e clique em **Ver pergunta** para conferir as alternativas, o gabarito e o roteiro. Esse fluxo está disponível mesmo sem uma instalação selecionada.
 
-Para comparar com a instalação local do TMP2, selecione a pasta do jogo e leia o inventário. Depois, carregue o catálogo inicial. Selecione uma posição em PT-BR e clique em **Montar prévia**. A lista indica as posições com roteiro diferente do texto exibido e as que têm introdução. A prévia mostra os roteiros e reproduz os dois áudios quando disponíveis. Use **Atualizar inventário** após alterações na instalação para redescobrir os vínculos.
+Para comparar com a instalação local do TMP2, selecione a pasta do jogo e leia o inventário. Em **Mix Shuffle**, carregue o catálogo inicial, selecione uma posição em PT-BR e clique em **Montar prévia**. A lista indica as posições com roteiro diferente do texto exibido e as que têm introdução. A prévia mostra os roteiros e reproduz os dois áudios quando disponíveis. Use **Atualizar inventário** após alterações na instalação para redescobrir os vínculos.
 
 Na raiz do repositório, crie um exemplo com uma pergunta, um áudio WAV de teste e um catálogo próprio.
 
@@ -80,7 +80,7 @@ $exemplo = Join-Path $env:TEMP "tmp2-br-previa-$([guid]::NewGuid())"
 ```
 
 1. Na janela, selecione a subpasta `instalacao` do exemplo e clique em **Ler instalação**.
-2. Em **Catálogo de perguntas**, clique em **Usar catálogo inicial** para carregar cinco perguntas prontas. Para testar a importação manual, clique em **Importar catálogo JSON** e escolha `catalogo.json` na raiz do exemplo. A opção **Ver exemplo de JSON** mostra a estrutura aceita.
+2. Em **Mix Shuffle**, clique em **Usar catálogo inicial** para carregar cinco perguntas prontas. Para testar a importação manual, clique em **Importar catálogo JSON** e escolha `catalogo.json` na raiz do exemplo. A opção **Ver exemplo de JSON** mostra a estrutura aceita.
 3. Selecione a posição e a pergunta do catálogo e clique em **Montar prévia**. Confira o enunciado, as alternativas e o gabarito lado a lado. O áudio da posição é um tom de teste. A nova pergunta aparece com o roteiro que será enviado ao TTS.
 
 ## O que sabemos
@@ -190,9 +190,8 @@ Os arquivos vetoriais da identidade visual estão em [assets/brand](assets/brand
 
 Usar o [mockup interativo V4.1](docs/mockups/tmp2-br-v4.1.html) desde a primeira janela como referência para o layout, a identidade visual e a navegação. Para explorá-lo, abra o arquivo HTML localmente no navegador. Ele funciona offline, sem servidor ou instalação.
 
-- Preservar o menu lateral com a mascote, a paleta bordô e os detalhes em dourado. Em telas estreitas, o menu fica compacto.
-- Iniciar com **Pergaminho clássico** e **Listras planas**. Em Aparência, permitir combinar os três temas dos cartões (clássico, suave e noite) com os dois fundos (listras planas e cortinas com relevo).
-- Conferir os fluxos entre Biblioteca e Fix Questions, entre Mix Shuffle e Histórico e a seleção de modelos de texto e voz em Modelos.
+- O menu lateral fica fixo durante a rolagem e se compacta em janelas estreitas. **Mix Shuffle** disponibiliza a prévia de troca. **Fix Questions** e **Histórico** aparecem como fluxos em desenvolvimento.
+- A aparência inicial usa **Pergaminho clássico** e **Listras planas**. Em **Aparência**, combine os três temas dos cartões com os dois fundos. As escolhas são aplicadas na hora e recuperadas ao reabrir a janela.
 
 O mockup é documentação de design. Os dados e modelos são fictícios, as ações são simuladas e recarregar a página reinicia a demonstração. As regras de validação, aplicação e restauração descritas neste README continuam valendo para a implementação.
 

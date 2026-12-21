@@ -5,6 +5,7 @@ from subprocess import SubprocessError
 
 import webview
 
+from .appearance import load_appearance, save_appearance
 from .installation_state import default_state_path, load_state, save_state
 from .inventory import (
     inventory_folder,
@@ -31,6 +32,15 @@ class InstallationApi:
         self._catalog = []
         self._discovery = None
         self._voices = VoiceLibrary(self._state_path.parent / "models")
+
+    def get_appearance(self):
+        return load_appearance(self._state_path.with_name("appearance.json"))
+
+    def update_appearance(self, theme, backdrop):
+        try:
+            return save_appearance(self._state_path.with_name("appearance.json"), theme, backdrop)
+        except (OSError, ValueError) as error:
+            return {"error": str(error)}
 
     def get_voice_models(self):
         return self._voices.status()
@@ -212,7 +222,7 @@ def create_window(state_path: Path | None = None):
     page = Path(__file__).resolve().parent / "ui" / "index.html"
     window = webview.create_window(
         "TMP2 BR Toolkit", url=page.as_uri(), js_api=api, width=960, height=720,
-        min_size=(620, 520), background_color="#1d1018",
+        min_size=(360, 440), background_color="#1d1018",
     )
     api._window = window
     return window

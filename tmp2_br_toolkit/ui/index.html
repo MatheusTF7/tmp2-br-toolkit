@@ -1,26 +1,35 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="classic" data-backdrop="flat">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TMP2 BR Toolkit</title>
+  <link rel="icon" type="image/svg+xml" href="../../assets/brand/favicon.svg">
   <link rel="stylesheet" href="style.css">
+  <script src="shell.js" defer></script>
   <script src="installation.js" defer></script>
   <script src="voice-models.js" defer></script>
 </head>
 <body>
-  <aside>
-    <img src="../../assets/brand/logo.svg" width="78" height="78" alt="">
-    <strong>TMP2 BR <span>Toolkit</span></strong>
-    <nav aria-label="Ferramentas">
-      <button id="installation-tab" aria-current="page" type="button">Instalação</button>
-      <button id="models-tab" type="button" disabled>Modelos</button>
+  <aside class="rail">
+    <div class="brand" aria-label="TMP2 BR Toolkit">
+      <img src="../../assets/brand/logo.svg" width="78" height="95" alt="">
+      <div class="wordmark" aria-hidden="true"><strong>TMP2 BR</strong><span>Toolkit</span></div>
+    </div>
+    <nav class="menu" aria-label="Menu principal">
+      <button id="installation-tab" data-page="installation" aria-controls="installation-page" aria-current="page" type="button"><span aria-hidden="true">⌂</span>Instalação</button>
+      <button id="shuffle-tab" data-page="shuffle" aria-controls="catalogue-page" type="button"><span aria-hidden="true">⤨</span>Mix Shuffle</button>
+      <button id="library-tab" data-page="library" aria-controls="catalogue-page" type="button"><span aria-hidden="true">▤</span>Biblioteca</button>
+      <button type="button" disabled title="Revisão de perguntas em desenvolvimento"><span aria-hidden="true">✎</span>Fix Questions</button>
+      <button type="button" disabled title="Histórico de trocas em desenvolvimento"><span aria-hidden="true">◷</span>Histórico</button>
+      <button id="models-tab" data-page="models" aria-controls="models-page" type="button"><span aria-hidden="true">⬡</span>Modelos</button>
+      <button id="appearance-tab" data-page="appearance" aria-controls="appearance-page" type="button"><span aria-hidden="true">◐</span>Aparência</button>
     </nav>
   </aside>
   <main>
-    <div id="installation-page">
-    <header>
-      <h1>Instalação do jogo</h1>
+    <div id="installation-page" class="page" data-screen="installation">
+    <header class="page-header">
+      <h1 tabindex="-1">Instalação do jogo</h1>
       <p>Selecione a pasta do TMP2 ou localize a instalação pelo executável do pacote.</p>
     </header>
     <section class="card" aria-labelledby="selection-title">
@@ -41,10 +50,22 @@
         <summary>Pastas e arquivos</summary>
         <ul id="entries" class="path"></ul>
       </details>
+      <div class="actions">
+        <button data-go="library" type="button">Abrir biblioteca</button>
+      </div>
     </section>
+    </div>
+    <div id="catalogue-page" class="page" data-screen="library shuffle" hidden>
+    <header class="page-header" data-catalog-header="library">
+      <h1 tabindex="-1">Biblioteca</h1>
+      <p>Abra o catálogo inicial ou importe suas próprias perguntas em JSON.</p>
+    </header>
+    <header class="page-header" data-catalog-header="shuffle" hidden>
+      <h1 tabindex="-1">Prévia de troca</h1>
+      <p>Compare enunciados, gabaritos e áudios de uma posição da instalação.</p>
+    </header>
     <section id="preview" class="card" aria-labelledby="preview-title">
       <h2 id="preview-title">Catálogo de perguntas</h2>
-      <p>Use o catálogo inicial ou importe seu próprio JSON. Com uma posição compatível, você pode comparar as duas perguntas.</p>
       <div class="actions">
         <button id="use-bundled" type="button" disabled>Usar catálogo inicial</button>
         <button id="choose-catalog" type="button" disabled>Importar catálogo JSON</button>
@@ -62,7 +83,10 @@
       <div id="preview-choices" hidden>
         <label id="position-field" hidden>Posição de origem <select id="preview-position"></select></label>
         <label>Pergunta do catálogo <select id="preview-question"></select></label>
-        <button id="build-preview" class="primary" type="button" disabled>Montar prévia</button>
+        <div class="actions">
+          <button id="build-preview" class="primary" type="button" disabled>Ver pergunta</button>
+          <button id="compare-question" data-go="shuffle" type="button" hidden>Comparar com instalação</button>
+        </div>
       </div>
       <div id="comparison" hidden>
         <section id="current-question" hidden>
@@ -100,9 +124,9 @@
       </div>
     </section>
     </div>
-    <div id="models-page" hidden>
-      <header>
-        <h1>Modelos locais</h1>
+    <div id="models-page" class="page" data-screen="models" hidden>
+      <header class="page-header">
+        <h1 tabindex="-1">Modelos locais</h1>
         <p>Baixe a voz para preparar a narração em português do Brasil.</p>
       </header>
       <section class="card" aria-labelledby="voice-title">
@@ -122,6 +146,50 @@
         <p id="voice-preview-status" role="status" aria-live="polite" hidden></p>
         <audio id="voice-preview-audio" controls aria-label="Prévia da voz sem efeitos" hidden></audio>
       </section>
+    </div>
+    <div id="appearance-page" class="page" data-screen="appearance" hidden>
+      <header class="page-header">
+        <h1 tabindex="-1">Aparência</h1>
+        <p>Altere o tema dos cartões e o fundo da janela.</p>
+      </header>
+      <form id="appearance-form" aria-label="Preferências de aparência">
+        <section class="card appearance-card">
+          <h2 id="theme-heading">Tema dos cartões</h2>
+          <fieldset id="theme-options" class="choices" aria-labelledby="theme-heading" disabled>
+            <label class="appearance-option">
+              <span class="swatch swatch-classic" aria-hidden="true"></span>
+              <input type="radio" name="theme" value="classic" checked>
+              <span>Pergaminho clássico</span>
+            </label>
+            <label class="appearance-option">
+              <span class="swatch swatch-soft" aria-hidden="true"></span>
+              <input type="radio" name="theme" value="soft">
+              <span>Pergaminho suave</span>
+            </label>
+            <label class="appearance-option">
+              <span class="swatch swatch-night" aria-hidden="true"></span>
+              <input type="radio" name="theme" value="night">
+              <span>Noite</span>
+            </label>
+          </fieldset>
+        </section>
+        <section class="card appearance-card">
+          <h2 id="backdrop-heading">Fundo da janela</h2>
+          <fieldset id="backdrop-options" class="choices" aria-labelledby="backdrop-heading" disabled>
+            <label class="appearance-option">
+              <span class="swatch swatch-flat" aria-hidden="true"></span>
+              <input type="radio" name="backdrop" value="flat" checked>
+              <span>Listras planas</span>
+            </label>
+            <label class="appearance-option">
+              <span class="swatch swatch-curtains" aria-hidden="true"></span>
+              <input type="radio" name="backdrop" value="curtains">
+              <span>Cortinas com relevo</span>
+            </label>
+          </fieldset>
+        </section>
+        <p id="appearance-status" class="feedback" role="status" aria-live="polite"></p>
+      </form>
     </div>
   </main>
 </body>

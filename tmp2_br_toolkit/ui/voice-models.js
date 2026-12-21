@@ -1,6 +1,3 @@
-const installationTab = document.querySelector('#installation-tab');
-const modelsTab = document.querySelector('#models-tab');
-const installationPage = document.querySelector('#installation-page');
 const modelsPage = document.querySelector('#models-page');
 const voiceName = document.querySelector('#voice-name');
 const voiceSize = document.querySelector('#voice-size');
@@ -19,14 +16,7 @@ const voicePreviewStatus = document.querySelector('#voice-preview-status');
 
 let catalogue = {models: [], active: null};
 let nextPoll;
-
-function showPage(showModels) {
-  installationPage.hidden = showModels;
-  modelsPage.hidden = !showModels;
-  (showModels ? installationTab : modelsTab).removeAttribute('aria-current');
-  (showModels ? modelsTab : installationTab).setAttribute('aria-current', 'page');
-  if (!showModels) voicePreviewAudio.pause();
-}
+let modelsReady = false;
 
 function showError(message) {
   voiceError.textContent = message;
@@ -101,11 +91,12 @@ async function refreshModels(method = 'get_voice_models', key) {
   }
 }
 
-window.addEventListener('pywebviewready', () => { modelsTab.disabled = false; });
-installationTab.addEventListener('click', () => showPage(false));
-modelsTab.addEventListener('click', () => {
-  showPage(true);
-  if (!voiceSelect.disabled) refreshModels();
+window.addEventListener('pywebviewready', () => {
+  modelsReady = true;
+  if (!modelsPage.hidden) refreshModels();
+});
+window.addEventListener('toolkit-pagechange', event => {
+  if (event.detail === 'models' && modelsReady && !voiceSelect.disabled) refreshModels();
 });
 
 voiceSelect.addEventListener('change', () => {

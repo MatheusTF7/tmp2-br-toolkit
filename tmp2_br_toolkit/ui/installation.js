@@ -12,6 +12,7 @@ const useBundled = document.querySelector('#use-bundled');
 const catalogFormat = document.querySelector('#catalog-format');
 const catalogExample = document.querySelector('#catalog-example');
 const build = document.querySelector('#build-preview');
+const compareQuestion = document.querySelector('#compare-question');
 const previewStatus = document.querySelector('#preview-status');
 const previewChoices = document.querySelector('#preview-choices');
 const positionField = document.querySelector('#position-field');
@@ -36,14 +37,18 @@ const narrationStatus = document.querySelector('#narration-status');
 
 let hasSelection = false;
 let exampleLoaded = false;
+let comparisonMode = false;
+let previewRevision = 0;
+let installationBusy = true;
 
 function setBusy(busy) {
+  installationBusy = busy;
   chooseFolder.disabled = busy;
   chooseExecutable.disabled = busy;
   scan.disabled = busy || !hasSelection;
   chooseCatalog.disabled = busy;
   useBundled.disabled = busy;
-  build.disabled = busy || previewChoices.hidden;
+  build.disabled = busy || previewChoices.hidden || (comparisonMode && !positions.options.length);
   generateNarration.disabled = busy || comparison.hidden;
   positions.disabled = busy;
   questions.disabled = busy;
@@ -132,6 +137,7 @@ scan.addEventListener('click', async () => {
 });
 
 function clearComparison() {
+  previewRevision += 1;
   comparison.hidden = true;
   generateNarration.disabled = true;
   narrationStatus.textContent = '';
@@ -153,25 +159,43 @@ function populate(select, items, label = item => item.prompt) {
 function showPositions(result) {
   clearComparison();
   const available = result.positions.length > 0;
-  positionField.hidden = !available;
   populate(positions, result.positions, item => {
     const labels = [item.prompt];
     if (item.narrationScript && item.narrationScript !== item.prompt) labels.push('Roteiro distinto');
     if (item.introduction) labels.push('Introdução');
     return labels.join(' · ');
   });
-  build.textContent = available ? 'Montar prévia' : 'Ver pergunta';
-  blockedPositions.hidden = result.blocked.length === 0;
   blockedPositions.open = !available;
   blockedList.replaceChildren(...result.blocked.map(item => {
     const entry = document.createElement('li');
     entry.textContent = `${item.position}: ${item.reason}`;
     return entry;
   }));
-  previewStatus.textContent = available
-    ? 'Selecione a posição e a pergunta do catálogo.'
-    : 'Catálogo carregado. Nenhuma posição compatível está disponível para comparar.';
+  renderPreviewMode();
 }
+
+function renderPreviewMode() {
+  const available = positions.options.length > 0;
+  positionField.hidden = !comparisonMode || !available;
+  compareQuestion.hidden = comparisonMode || !available;
+  blockedPositions.hidden = !comparisonMode || blockedList.children.length === 0;
+  build.textContent = comparisonMode ? 'Montar prévia' : 'Ver pergunta';
+  if (!previewChoices.hidden) {
+    previewStatus.textContent = comparisonMode && !available
+      ? 'Leia uma instalação com posições compatíveis para comparar as perguntas.'
+      : '';
+  }
+  setBusy(installationBusy);
+}
+
+window.addEventListener('toolkit-pagechange', event => {
+  if (event.detail !== 'library' && event.detail !== 'shuffle') return;
+  const nextMode = event.detail === 'shuffle';
+  if (comparisonMode === nextMode) return;
+  comparisonMode = nextMode;
+  clearComparison();
+  renderPreviewMode();
+});
 
 async function refreshPositions() {
   if (!previewChoices.hidden) {
@@ -193,9 +217,14 @@ catalogFormat.addEventListener('toggle', async () => {
 
 async function selectCatalog(method) {
   setBusy(true);
+  const previousStatus = previewStatus.textContent;
+  previewStatus.textContent = 'Carregando catálogo…';
   try {
     const result = await window.pywebview.api[method]();
-    if (result.cancelled) return;
+    if (result.cancelled) {
+      previewStatus.textContent = previousStatus;
+      return;
+    }
     if (result.error) throw new Error(result.error);
 
     populate(questions, result.questions);
@@ -233,8 +262,10 @@ function renderQuestion(prefix, question) {
 build.addEventListener('click', async () => {
   setBusy(true);
   clearComparison();
+  const revision = previewRevision;
   try {
-    const result = await window.pywebview.api.preview_question(positions.value, questions.value);
+    const result = await window.pywebview.api.preview_question(comparisonMode ? positions.value : '', questions.value);
+    if (revision !== previewRevision) return;
     if (result.error) throw new Error(result.error);
 
     currentQuestion.hidden = !result.current;
@@ -259,7 +290,7 @@ build.addEventListener('click', async () => {
     comparison.hidden = false;
     if (result.current) previewStatus.textContent = 'Prévia em modo somente leitura.';
   } catch (error) {
-    previewStatus.textContent = error.message;
+    if (revision === previewRevision) previewStatus.textContent = error.message;
   } finally {
     setBusy(false);
   }
@@ -272,10 +303,12 @@ function showGeneratedClip(player, clip) {
 
 generateNarration.addEventListener('click', async () => {
   setBusy(true);
+  const revision = previewRevision;
   const hasIntro = !replacementIntro.hidden;
   narrationStatus.textContent = hasIntro ? 'Gerando narração e introdução…' : 'Gerando narração…';
   try {
-    const result = await window.pywebview.api.generate_preview_narration(positions.value, questions.value);
+    const result = await window.pywebview.api.generate_preview_narration(comparisonMode ? positions.value : '', questions.value);
+    if (revision !== previewRevision) return;
     if (result.error) throw new Error(result.error);
 
     showGeneratedClip(replacementAudio, result.narration);
@@ -283,7 +316,7 @@ generateNarration.addEventListener('click', async () => {
     const clips = hasIntro ? 'Narração e introdução' : 'Narração';
     narrationStatus.textContent = `${clips} · ${result.voice}`;
   } catch (error) {
-    narrationStatus.textContent = error.message;
+    if (revision === previewRevision) narrationStatus.textContent = error.message;
   } finally {
     setBusy(false);
   }
