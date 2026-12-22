@@ -57,6 +57,23 @@
   };
 
   const STATUS_LABELS = { draft: 'Rascunho', approved: 'Aprovada', archived: 'Arquivada' };
+  const statusLabel = item => (item.status === 'approved' && item.reviewWaived ? 'Aprovada em lote' : STATUS_LABELS[item.status]);
+
+  const selectAll = $('#select-all');
+  const bulkBar = $('#bulk-bar');
+  const bulkCount = $('#bulk-count');
+  const bulkApprove = $('#bulk-approve');
+  const bulkApproveWaived = $('#bulk-approve-waived');
+  const bulkArchive = $('#bulk-archive');
+  const bulkReopen = $('#bulk-reopen');
+  const bulkClear = $('#bulk-clear');
+  const bulkConfirm = $('#bulk-confirm');
+  const bulkConfirmText = $('#bulk-confirm-text');
+  const bulkConfirmButton = $('#bulk-confirm-button');
+  const bulkConfirmCancel = $('#bulk-confirm-cancel');
+  const bulkStatus = $('#bulk-status');
+  const selected = new Set();
+  let listed = [];
   const FILTER_LABELS = { '': 'Todas', draft: 'Rascunhos', approved: 'Aprovadas', archived: 'Arquivadas' };
 
   let current = null;
@@ -110,13 +127,31 @@
       const statusCell = document.createElement('td');
       const tag = document.createElement('span');
       tag.className = `badge badge-${item.status}`;
-      tag.textContent = STATUS_LABELS[item.status];
+      tag.textContent = statusLabel(item);
+      if (item.reviewWaived) tag.title = 'Aprovada em lote, sem revisão factual e escuta individuais.';
       statusCell.append(tag);
       const pending = document.createElement('td');
       pending.textContent = item.status === 'draft' ? (item.blockers.length ? `${item.blockers.length} pendência(s)` : 'Pronta para aprovar') : '—';
-      row.append(promptCell, topicCell, statusCell, pending);
+      const pick = document.createElement('td');
+      pick.className = 'select-cell';
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = selected.has(item.id);
+      box.setAttribute('aria-label', `Selecionar: ${item.prompt}`);
+      box.addEventListener('change', () => {
+        if (box.checked) selected.add(item.id);
+        else selected.delete(item.id);
+        renderSelection();
+      });
+      pick.append(box);
+      row.append(pick, promptCell, topicCell, statusCell, pending);
       return row;
     }));
+    // Only what is listed can stay selected: actions never reach questions hidden by the filters.
+    listed = result.questions;
+    const visible = new Set(listed.map(item => item.id));
+    for (const id of [...selected]) if (!visible.has(id)) selected.delete(id);
+    renderSelection();
     table.hidden = result.questions.length === 0;
     empty.hidden = result.questions.length > 0;
     empty.textContent = total === 0
@@ -295,7 +330,7 @@
     editorTitle.textContent = 'Editar pergunta';
     badge.hidden = false;
     badge.className = `badge badge-${current.status}`;
-    badge.textContent = `${STATUS_LABELS[current.status]} · revisão ${current.revision}`;
+    badge.textContent = `${statusLabel(current)} · revisão ${current.revision}`;
     fillForm(current);
     if (!keepClips) resetClips();
     duplicates.hidden = true;
@@ -571,6 +606,83 @@
     setBusyButtons(false);
     await refreshList();
   });
+  // Bulk actions -----------------------------------------------------------------------------
+
+  function selectedItems() {
+    return listed.filter(item => selected.has(item.id));
+  }
+
+  function renderSelection() {
+    const items = selectedItems();
+    bulkBar.hidden = items.length === 0;
+    selectAll.checked = listed.length > 0 && items.length === listed.length;
+    selectAll.indeterminate = items.length > 0 && items.length < listed.length;
+    const drafts = items.filter(item => item.status === 'draft');
+    const ready = drafts.filter(item => !item.blockers.length);
+    bulkCount.textContent = `${items.length} selecionada(s): ${drafts.length} rascunho(s), ${ready.length} pronta(s) para aprovar.`;
+    bulkApprove.disabled = busy || ready.length === 0;
+    bulkApproveWaived.disabled = busy || drafts.length === 0;
+    bulkArchive.disabled = busy || items.every(item => item.status === 'archived');
+    bulkReopen.disabled = busy || items.every(item => item.status === 'draft');
+    if (items.length === 0) bulkConfirm.hidden = true;
+  }
+
+  async function runBulk(action, message) {
+    const ids = selectedItems().map(item => item.id);
+    busy = true;
+    bulkConfirm.hidden = true;
+    renderSelection();
+    bulkStatus.textContent = 'Aplicando…';
+    try {
+      const result = await api().library_bulk(ids, action);
+      if (result.error) throw new Error(result.error);
+      selected.clear();
+      bulkStatus.textContent = message(result);
+      await refreshList();
+      if (current && ids.includes(current.id) && !dirty) await openQuestionFresh(current.id);
+    } catch (error) {
+      bulkStatus.textContent = error.message;
+    } finally {
+      busy = false;
+      renderSelection();
+    }
+  }
+
+  selectAll.addEventListener('change', () => {
+    for (const item of listed) {
+      if (selectAll.checked) selected.add(item.id);
+      else selected.delete(item.id);
+    }
+    rows.querySelectorAll('input[type="checkbox"]').forEach(box => { box.checked = selectAll.checked; });
+    renderSelection();
+  });
+  bulkClear.addEventListener('click', () => {
+    selected.clear();
+    rows.querySelectorAll('input[type="checkbox"]').forEach(box => { box.checked = false; });
+    bulkStatus.textContent = '';
+    renderSelection();
+  });
+  bulkApprove.addEventListener('click', () => runBulk('approve', result => {
+    const waiting = result.pending.length ? ` ${result.pending.length} continuam com pendências.` : '';
+    return `${result.changed} pergunta(s) aprovada(s).${waiting}`;
+  }));
+  bulkApproveWaived.addEventListener('click', () => {
+    const drafts = selectedItems().filter(item => item.status === 'draft');
+    const unchecked = drafts.filter(item => item.blockers.length).length;
+    bulkConfirmText.textContent = `Aprovar ${drafts.length} rascunho(s) de uma vez? ${unchecked} ainda não tiveram a revisão factual ou a escuta. `
+      + 'Elas entram no Mix Shuffle marcadas como "Aprovada em lote". Os áudios que faltarem serão gerados ao preparar o lote.';
+    bulkConfirmButton.textContent = `Aprovar ${drafts.length} sem revisão individual`;
+    bulkConfirm.hidden = false;
+    bulkConfirmButton.focus();
+  });
+  bulkConfirmButton.addEventListener('click', () => runBulk('approve_waived', result => `${result.changed} pergunta(s) aprovada(s) em lote.`));
+  bulkConfirmCancel.addEventListener('click', () => {
+    bulkConfirm.hidden = true;
+    bulkApproveWaived.focus();
+  });
+  bulkArchive.addEventListener('click', () => runBulk('archive', result => `${result.changed} pergunta(s) arquivada(s).`));
+  bulkReopen.addEventListener('click', () => runBulk('reopen', result => `${result.changed} pergunta(s) voltaram para rascunho.`));
+
   window.addEventListener('toolkit-library-refresh', refreshList);
   window.addEventListener('toolkit-open-question', event => openQuestion(event.detail.id));
   window.addEventListener('toolkit-source-changed', () => {

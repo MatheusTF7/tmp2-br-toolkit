@@ -127,7 +127,29 @@ Opcional. Abra um servidor de modelo de linguagem nesta máquina com a API compa
 
 Em **Modelos > Gerador de rascunhos**, o app procura os endereços usuais. Escolha o modelo e clique em **Salvar**. Endereços fora desta máquina não são aceitos.
 
-Na **Biblioteca**, **Gerar rascunhos** pede de 1 a 10 perguntas sobre um tema, ou de conhecimentos gerais, com a dificuldade e o número de alternativas escolhidos. As perguntas válidas e sem parecidas na biblioteca ou na instalação entram como **rascunho**. As descartadas aparecem com o motivo. O roteiro da narração começa igual ao enunciado. Nada gerado é aprovado sozinho: revise os fatos, que modelos pequenos erram com frequência, ouça a narração e aprove como qualquer outra pergunta.
+Na **Biblioteca**, **Gerar rascunhos** pede de 1 a 500 perguntas. O tema pode ser:
+- uma das coleções: **Conhecimentos gerais**, **Todos os temas**, **Cultura pop** ou **Cultura nerd/geek**;
+- um tema que já existe na biblioteca;
+- um tema escrito na hora.
+
+Escolha também a dificuldade, o número de alternativas e quantos pedidos vão ao servidor ao mesmo tempo. Cada pedido traz até 5 perguntas.
+
+Com **Gerar a narração e a introdução** marcado, cada pergunta que chega já vai para a síntese de voz, em paralelo com os próximos pedidos. Os áudios ficam no cache.
+
+As perguntas válidas e sem parecidas na biblioteca ou na instalação entram como **rascunho**. As descartadas aparecem com o motivo. O roteiro da narração começa igual ao enunciado. Nada gerado é aprovado sozinho.
+
+### Aprovar várias perguntas de uma vez
+
+Marque as perguntas na lista da Biblioteca, ou todas as listadas pela caixa do cabeçalho. A barra que aparece oferece:
+- **Aprovar as prontas:** só as que já têm a revisão factual e a escuta;
+- **Aprovar sem revisão individual…:** aprova todos os rascunhos selecionados, depois de uma confirmação. Elas ganham o selo **Aprovada em lote**, e qualquer edição posterior as devolve a rascunho;
+- **Arquivar** e **Voltar para rascunho**.
+
+A seleção vale só para as perguntas listadas com os filtros atuais.
+
+### Modo de teste: uma pergunta em todas as posições
+
+No **Mix Shuffle**, o modo de teste coloca uma única pergunta da biblioteca, mesmo um rascunho, em **todas** as posições compatíveis de uma vez, com a narração e a introdução geradas. Qualquer pergunta que o jogo sortear será ela, então a prova não depende de sorte. Não entra no histórico. A Instalação mostra **Modo de teste ativo** até você usar **Restaurar originais**. Na cópia lida, isso significa 915 posições e cerca de 1.950 arquivos alterados, montados em 2 segundos; os originais (83 MB) são guardados uma vez.
 
 ### Comparar com a instalação
 

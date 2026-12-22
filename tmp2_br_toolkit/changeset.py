@@ -155,13 +155,17 @@ def build_batch(
     slots = [placement.slot for placement in placements] + restore
     _unique_slots(slots)
     current = _current_files(root, slots)
+    parsed = _Parsed(current)
+    originals: dict[str, object] = {}
     edits: dict[str, dict[JsonPath, Scalar]] = {path: {} for path in current}
     clips_by_path: dict[str, bytes] = {}
     plans = []
     restored = {}
     for slot in restore:
-        values = _slot_values(slot, original(slot.catalog.path))
-        if len(values) != len(_slot_values(slot, current[slot.catalog.path])):
+        if slot.catalog.path not in originals:
+            originals[slot.catalog.path] = json.loads(original(slot.catalog.path).decode("utf-8-sig"))
+        values = _slot_values(slot, originals[slot.catalog.path])
+        if len(values) != len(_slot_values(slot, parsed(slot.catalog.path))):
             raise ValueError(f"Posição {slot.id}: o catálogo atual não tem a mesma estrutura do original.")
         edits[slot.catalog.path].update(values)
         restored[slot.id] = values
@@ -171,7 +175,7 @@ def build_batch(
 
     for placement in placements:
         slot, question, audio = placement.slot, placement.question, placement.audio
-        row = _follow(json.loads(current[slot.catalog.path].decode("utf-8-sig")), slot.row)
+        row = _follow(parsed(slot.catalog.path), slot.row)
         prompt = _text(question.get("prompt"), "Enunciado")
         options = [_text(option, "Alternativa") for option in question.get("options") or []]
         correct = question.get("correctIndex")
@@ -206,11 +210,11 @@ def build_batch(
     changes = _finish(slots, current, edits, clips_by_path)
     question_ids = {p.slot.id: _text(p.question.get("id"), "Identificador da pergunta") for p in placements}
     changeset = ChangeSet({**question_ids, **dict.fromkeys(restored)}, changes)
+    planned = _Parsed({**current, **{change.path: change.data for change in changeset.changes}})
     for slot, expected in plans:
-        _verify(changeset, slot, current, *expected)
-    planned = {**current, **{change.path: change.data for change in changeset.changes}}
+        _verify(planned, slot, *expected)
     for slot in restore:
-        if _slot_values(slot, planned[slot.catalog.path]) != restored[slot.id]:
+        if _slot_values(slot, planned(slot.catalog.path)) != restored[slot.id]:
             raise RuntimeError(f"A restauração planejada da posição {slot.id} não confere.")
     return changeset
 
@@ -220,9 +224,23 @@ def build_changeset(root: Path, slot: SlotMap, question: dict, audio: dict[str, 
     return build_batch(root, [Placement(slot, question, audio)])
 
 
-def _slot_values(slot: SlotMap, catalog: bytes) -> dict[JsonPath, Scalar]:
-    """Every catalog value a placement may change, as stored in ``catalog``."""
-    row = _follow(json.loads(catalog.decode("utf-8-sig")), slot.row)
+class _Parsed:
+    """JSON documents parsed once each: a batch over hundreds of positions reads the same catalog."""
+
+    def __init__(self, files: dict[str, bytes]):
+        self.files = files
+        self._cache: dict[str, object] = {}
+
+    def __call__(self, path: str):
+        if path not in self._cache:
+            self._cache[path] = json.loads(self.files[path].decode("utf-8-sig"))
+        return self._cache[path]
+
+
+def _slot_values(slot: SlotMap, catalog: bytes | object) -> dict[JsonPath, Scalar]:
+    """Every catalog value a placement may change, as stored in ``catalog`` (bytes or parsed JSON)."""
+    data = json.loads(catalog.decode("utf-8-sig")) if isinstance(catalog, bytes) else catalog
+    row = _follow(data, slot.row)
     values = {(*slot.row, slot.prompt_key): row[slot.prompt_key], (*slot.row, slot.script_key): row[slot.script_key]}
     for index, option in enumerate(row[slot.options_key]):
         values[(*slot.row, slot.options_key, index, slot.option_text_key)] = option[slot.option_text_key]
@@ -244,10 +262,9 @@ def build_revert(root: Path, slots: list[SlotMap], original: Callable[[str], byt
     return build_batch(root, [], slots, original)
 
 
-def _verify(changeset: ChangeSet, slot: SlotMap, current: dict, prompt, options, correct, scripts) -> None:
+def _verify(planned: _Parsed, slot: SlotMap, prompt, options, correct, scripts) -> None:
     """Read the planned bytes back through the slot map, as discovery would."""
-    planned = {**current, **{change.path: change.data for change in changeset.changes}}
-    row = _follow(json.loads(planned[slot.catalog.path].decode("utf-8-sig")), slot.row)
+    row = _follow(planned(slot.catalog.path), slot.row)
     readback = (
         row[slot.prompt_key],
         row[slot.script_key],
@@ -258,8 +275,8 @@ def _verify(changeset: ChangeSet, slot: SlotMap, current: dict, prompt, options,
     tracks = {"narration": slot.narration, "introduction": slot.introduction}
     for name, script in scripts.items():
         track = tracks[name]
-        entry = _follow(json.loads(planned[track.index.path].decode("utf-8-sig")), track.entry)
-        if entry[track.script_key] != script or read_audio_format(planned[track.audio.path]) != track.format:
+        entry = _follow(planned(track.index.path), track.entry)
+        if entry[track.script_key] != script or read_audio_format(planned.files[track.audio.path]) != track.format:
             raise RuntimeError(f"A troca planejada não confere: {name}.")
     if slot.introduction and row[slot.intro_key] != scripts["introduction"]:
         raise RuntimeError("A troca planejada não confere: introdução no catálogo.")

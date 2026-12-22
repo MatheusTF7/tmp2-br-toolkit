@@ -81,6 +81,9 @@ function renderStatus(next) {
   } else if (changedOutside.length) {
     installChip.dataset.state = 'pending';
     installChip.textContent = 'Jogo mudou: revisar';
+  } else if (applyState.testMode) {
+    installChip.dataset.state = 'pending';
+    installChip.textContent = 'Modo de teste ativo';
   } else if (count) {
     installChip.dataset.state = 'applied';
     installChip.textContent = `${count} troca(s) aplicada(s)`;
@@ -89,14 +92,23 @@ function renderStatus(next) {
     installChip.textContent = 'Jogo original';
   }
 
-  changesSummary.textContent = count
-    ? `${count} posição(ões) com perguntas da toolkit. Os originais guardados podem ser restaurados a qualquer momento.`
-    : 'Nenhuma troca aplicada. A instalação está com os arquivos originais.';
-  appliedList.replaceChildren(...applyState.slots.map(slot => {
+  const test = applyState.testMode;
+  changesSummary.textContent = test
+    ? `Modo de teste: a pergunta "${test.prompt || test.question}" está em ${test.positions} posições. Restaure os originais quando terminar o teste.`
+    : count
+      ? `${count} posição(ões) com perguntas da toolkit. Os originais guardados podem ser restaurados a qualquer momento.`
+      : 'Nenhuma troca aplicada. A instalação está com os arquivos originais.';
+  const shown = test ? [] : applyState.slots.slice(0, 20);
+  appliedList.replaceChildren(...shown.map(slot => {
     const item = document.createElement('li');
     item.textContent = `Posição ${slot.position} · pergunta ${slot.question} · ${formatDate(slot.appliedAt)}`;
     return item;
   }));
+  if (!test && count > shown.length) {
+    const more = document.createElement('li');
+    more.textContent = `… e mais ${count - shown.length} posição(ões).`;
+    appliedList.append(more);
+  }
   copyWarning.hidden = !applyState.copyWarning;
   applyCopyWarning.hidden = !applyState.copyWarning;
   baseline.hidden = changedOutside.length === 0;

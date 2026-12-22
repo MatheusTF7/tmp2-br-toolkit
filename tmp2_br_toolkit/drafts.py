@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import json
 import random
+import threading
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from ipaddress import ip_address
 from pathlib import Path
@@ -26,8 +28,9 @@ from .installation_state import write_local_json
 from .questions import DIFFICULTIES, find_similar, normalized_text, validate_content
 
 SOURCE = "gerada"
-MAX_COUNT = 10
-MAX_ROUNDS = 3
+MAX_COUNT = 500
+CHUNK = 5  # questions per request: small models keep quality better in short answers
+MAX_PARALLEL = 4
 MAX_PROMPT = 160
 MAX_OPTION = 60
 AVOID_LIMIT = 40
@@ -166,12 +169,29 @@ def save_settings(path: Path, url: str, model: str) -> dict:
 # Generation ------------------------------------------------------------------------------------
 
 
+TOPIC_PRESETS = {
+    "geral": ("Conhecimentos gerais",
+              "de conhecimentos gerais (história, geografia, ciências, artes, esportes e língua portuguesa), com temas variados"),
+    "todos": ("Todos os temas",
+              "de temas variados, misturando conhecimentos gerais, cultura pop e cultura nerd/geek"),
+    "pop": ("Cultura pop",
+            "de cultura pop: música, cinema, séries e TV, celebridades, internet e memes, com espaço para o Brasil"),
+    "geek": ("Cultura nerd/geek",
+             ("de cultura nerd e geek: videogames, animes e mangás, quadrinhos e super-heróis, ficção científica, "
+              "fantasia, RPG e tecnologia")),
+}
+POP_GUIDANCE = ("Use obras, personagens e fatos conhecidos do grande público, com respostas que não mudam com o tempo "
+                "(ano de lançamento, autor, personagem, franquia), e evite detalhes obscuros.")
+
+
 @dataclass(frozen=True)
 class DraftRequest:
     count: int = 5
     topic: str | None = None
     difficulty: str | None = None
     options: int = 4
+    preset: str | None = None  # a key of TOPIC_PRESETS; a free ``topic`` takes its place
+    parallel: int = 1  # requests sent to the server at the same time
 
     def checked(self) -> DraftRequest:
         if type(self.count) is not int or not 1 <= self.count <= MAX_COUNT:
@@ -180,10 +200,19 @@ class DraftRequest:
             raise DraftError("As perguntas têm 3 ou 4 alternativas.")
         if self.difficulty is not None and self.difficulty not in DIFFICULTIES:
             raise DraftError("Dificuldade inválida.")
+        if type(self.parallel) is not int or not 1 <= self.parallel <= MAX_PARALLEL:
+            raise DraftError(f"Use de 1 a {MAX_PARALLEL} pedidos simultâneos.")
         topic = (self.topic or "").strip() or None
         if topic is not None and len(topic) > 80:
             raise DraftError("Tema longo demais.")
-        return DraftRequest(self.count, topic, self.difficulty, self.options)
+        preset = None if topic else (self.preset or "geral")
+        if preset is not None and preset not in TOPIC_PRESETS:
+            raise DraftError("Tema pré-definido desconhecido.")
+        return DraftRequest(self.count, topic, self.difficulty, self.options, preset, self.parallel)
+
+    @property
+    def subject(self) -> str:
+        return f'sobre o tema "{self.topic}"' if self.topic else TOPIC_PRESETS[self.preset or "geral"][1]
 
 
 def draft_schema(count: int, options: int) -> dict:
@@ -209,9 +238,10 @@ def draft_schema(count: int, options: int) -> dict:
 
 
 def draft_messages(request: DraftRequest, count: int, avoid: list[str]) -> list[dict]:
-    subject = f'sobre o tema "{request.topic}"' if request.topic else "de conhecimentos gerais, com temas variados"
     level = f", de dificuldade {DIFFICULTY_LABELS[request.difficulty]}" if request.difficulty else ""
-    lines = [f"Escreva {count} pergunta(s) {subject}{level}, cada uma com {request.options} alternativas."]
+    lines = [f"Escreva {count} pergunta(s) {request.subject}{level}, cada uma com {request.options} alternativas."]
+    if request.preset in ("pop", "geek", "todos"):
+        lines.append(POP_GUIDANCE)
     if avoid:
         lines.append("Não repita nem reescreva estas perguntas, que já existem:")
         lines += [f"- {text}" for text in avoid[-AVOID_LIMIT:]]
@@ -257,75 +287,113 @@ def _questions(text: str) -> list | None:
     return items if isinstance(items, list) else None
 
 
+def request_budget(count: int) -> int:
+    """Requests allowed for ``count`` questions: one per chunk plus room for rejected answers."""
+    chunks = -(-count // CHUNK)
+    return chunks + max(2, chunks // 2)
+
+
 @dataclass
 class DraftRun:
-    """Progress of one generation; the job thread fills it, the interface polls it."""
+    """Progress of one generation; the job threads fill it, the interface polls it."""
 
     request: DraftRequest
     state: str = "running"
-    round: int = 0
+    requests: int = 0
     created: list[dict] = field(default_factory=list)
     rejected: list[dict] = field(default_factory=list)
     error: str | None = None
     cancel: bool = False
+    # Narration made alongside, by the caller's audio queue.
+    audio_enabled: bool = False
+    audio_active: bool = False
+    audio_total: int = 0
+    audio_done: int = 0
+    audio_failed: int = 0
+    audio_error: str | None = None
 
     def snapshot(self) -> dict:
-        return {"state": self.state, "round": self.round, "rounds": MAX_ROUNDS, "requested": self.request.count,
-                "created": list(self.created), "rejected": list(self.rejected), "error": self.error}
+        state = "running" if self.state == "running" or self.audio_active else self.state
+        return {
+            "state": state, "generation": self.state, "requests": self.requests,
+            "budget": request_budget(self.request.count), "requested": self.request.count,
+            "created": list(self.created), "rejected": list(self.rejected), "error": self.error,
+            "audio": {"enabled": self.audio_enabled, "total": self.audio_total, "done": self.audio_done,
+                      "failed": self.audio_failed, "error": self.audio_error},
+        }
 
 
 def generate_drafts(provider: DraftProvider, request: DraftRequest, store, *, installed: list[dict] | None = None,
                     run: DraftRun | None = None, rng: random.Random | None = None,
-                    notify: Callable[[DraftRun], None] | None = None) -> DraftRun:
-    """Ask for ``request.count`` questions in up to ``MAX_ROUNDS`` rounds and save the usable ones as drafts."""
+                    on_created: Callable[[dict], None] | None = None) -> DraftRun:
+    """Ask for ``request.count`` questions, ``CHUNK`` per request and ``request.parallel`` requests at a time,
+    and save the usable ones as drafts. ``on_created`` receives each saved question as soon as it exists."""
     request = request.checked()
     run = run or DraftRun(request)
     rng = rng or random.Random()
     positions = [(item["id"], item["prompt"]) for item in installed or []]
-    existing = store.list_questions(topic=request.topic) if request.topic else store.list_questions()
-    avoid = [item["prompt"] for item in existing]
-    accepted: list[tuple[str, str]] = []
-    schema = draft_schema(request.count, request.options)
+    known = [(item["id"], item["prompt"]) for item in store.list_questions()]
+    topic_prompts = [prompt for _, prompt in known] if not request.topic else [
+        item["prompt"] for item in store.list_questions(topic=request.topic)]
+    avoid = topic_prompts[-AVOID_LIMIT:]
+    lock = threading.Lock()
     note = f"Rascunho gerado localmente pelo modelo {provider.label}. Confira os fatos antes de aprovar."
-    try:
-        while len(run.created) < request.count and run.round < MAX_ROUNDS:
-            if run.cancel:
-                run.state = "cancelled"
-                return run
-            run.round += 1
-            missing = request.count - len(run.created)
-            text = provider.complete(draft_messages(request, missing, avoid), schema)
-            if run.cancel:
-                run.state = "cancelled"
-                return run
-            items = _questions(text)
-            if items is None:
-                run.rejected.append({"prompt": "", "reason": "A resposta do modelo veio fora do formato pedido."})
+    budget = request_budget(request.count)
+
+    def ask(count: int, snapshot: list[str]) -> str:
+        return provider.complete(draft_messages(request, count, snapshot), draft_schema(count, request.options))
+
+    def keep(items: list, wanted: int) -> None:
+        for item in items[:wanted]:
+            if len(run.created) >= request.count:
+                return
+            prompt = item.get("prompt", "") if isinstance(item, dict) else ""
+            try:
+                content = _content(item, request, rng)
+            except ValueError as error:
+                run.rejected.append({"prompt": prompt, "reason": f"Descartada: {error}."})
                 continue
-            for item in items[:missing]:
-                prompt = item.get("prompt", "") if isinstance(item, dict) else ""
-                try:
-                    content = _content(item, request, rng)
-                except ValueError as error:
-                    run.rejected.append({"prompt": prompt, "reason": f"Descartada: {error}."})
-                    continue
-                similar = find_similar(content["prompt"], accepted)
-                if not similar:
-                    similar = store.duplicates(content["prompt"], installed=None)
-                if not similar and positions:
-                    similar = find_similar(content["prompt"], positions)
-                if similar:
-                    run.rejected.append({"prompt": content["prompt"], "reason": "Descartada: parecida com uma pergunta que já existe."})
-                    avoid.append(content["prompt"])
-                    continue
-                content["notes"] = note
-                created = store.create(content, source=SOURCE)
-                accepted.append((created["id"], content["prompt"]))
+            if find_similar(content["prompt"], known) or (positions and find_similar(content["prompt"], positions)):
+                run.rejected.append({"prompt": content["prompt"], "reason": "Descartada: parecida com uma pergunta que já existe."})
                 avoid.append(content["prompt"])
-                run.created.append({"id": created["id"], "prompt": content["prompt"], "topic": content["topic"]})
-            if notify:
-                notify(run)
-        run.state = "done"
+                continue
+            content["notes"] = note
+            created = store.create(content, source=SOURCE)
+            known.append((created["id"], content["prompt"]))
+            avoid.append(content["prompt"])
+            summary = {"id": created["id"], "prompt": content["prompt"], "topic": content["topic"]}
+            run.created.append(summary)
+            if on_created:
+                on_created(created)
+
+    pending: dict = {}
+    try:
+        with ThreadPoolExecutor(max_workers=request.parallel, thread_name_prefix="toolkit-draft") as pool:
+            while True:
+                with lock:
+                    promised = sum(pending.values())
+                    while (not run.cancel and run.requests < budget and len(pending) < request.parallel
+                           and len(run.created) + promised < request.count):
+                        count = min(CHUNK, request.count - len(run.created) - promised)
+                        run.requests += 1
+                        pending[pool.submit(ask, count, list(avoid))] = count
+                        promised += count
+                if not pending:
+                    break
+                done, _ = wait(pending, return_when=FIRST_COMPLETED)
+                for future in done:
+                    wanted = pending.pop(future)
+                    text = future.result()  # a DraftError stops the whole run
+                    if run.cancel:
+                        continue
+                    items = _questions(text)
+                    with lock:
+                        if items is None:
+                            run.rejected.append({"prompt": "", "reason": "A resposta do modelo veio fora do formato pedido."})
+                        else:
+                            keep(items, wanted)
+        run.state = "cancelled" if run.cancel else "done"
     except DraftError as error:
+        run.cancel = True  # requests still queued give up
         run.state, run.error = "error", str(error)
     return run

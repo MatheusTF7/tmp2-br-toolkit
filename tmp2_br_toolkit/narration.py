@@ -3,6 +3,7 @@
 import base64
 import io
 import subprocess
+import threading
 import wave
 from pathlib import Path
 
@@ -39,9 +40,11 @@ class NarrationGenerator:
         self._cache = cache
         self._voice_id = voice_id
 
+    _voice_lock = threading.Lock()  # one synthesis at a time: eSpeak NG is not safe across threads
+
     def _synthesize_wav(self, script: str) -> bytes:
         source = io.BytesIO()
-        with wave.open(source, "wb") as wav_file:
+        with self._voice_lock, wave.open(source, "wb") as wav_file:
             self._voice.synthesize_wav(script, wav_file)
         return source.getvalue()
 

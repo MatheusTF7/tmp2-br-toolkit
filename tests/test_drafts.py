@@ -10,7 +10,7 @@ from pathlib import Path
 
 from tmp2_br_toolkit.desktop import InstallationApi
 from tmp2_br_toolkit.drafts import (
-    MAX_ROUNDS,
+    CHUNK,
     SOURCE,
     DraftError,
     DraftRequest,
@@ -22,6 +22,7 @@ from tmp2_br_toolkit.drafts import (
     is_local_url,
     list_models,
     load_settings,
+    request_budget,
     save_settings,
 )
 from tmp2_br_toolkit.store import LibraryStore
@@ -83,11 +84,14 @@ class LocalUrlTests(unittest.TestCase):
 
 class RequestTests(unittest.TestCase):
     def test_limits(self):
-        for bad in (DraftRequest(count=0), DraftRequest(count=11), DraftRequest(options=5), DraftRequest(difficulty="x"),
-                    DraftRequest(topic="t" * 81)):
+        for bad in (DraftRequest(count=0), DraftRequest(count=501), DraftRequest(options=5), DraftRequest(difficulty="x"),
+                    DraftRequest(topic="t" * 81), DraftRequest(parallel=0), DraftRequest(parallel=5),
+                    DraftRequest(preset="desconhecido")):
             with self.assertRaises(DraftError):
                 bad.checked()
         self.assertIsNone(DraftRequest(topic="  ").checked().topic)
+        self.assertEqual(DraftRequest().checked().preset, "geral")
+        self.assertIsNone(DraftRequest(topic="Rios", preset="pop").checked().preset)
 
     def test_schema_fixes_the_number_of_options(self):
         schema = draft_schema(3, 4)
@@ -103,7 +107,23 @@ class RequestTests(unittest.TestCase):
         self.assertIn('"Rios"', user)
         self.assertIn("difícil", user)
         self.assertIn("- Pergunta antiga?", user)
-        self.assertIn("conhecimentos gerais", draft_messages(DraftRequest(), 1, [])[1]["content"])
+        self.assertIn("conhecimentos gerais", draft_messages(DraftRequest().checked(), 1, [])[1]["content"])
+
+    def test_presets_cover_pop_and_geek_culture(self):
+        pop = draft_messages(DraftRequest(preset="pop").checked(), 5, [])[1]["content"]
+        geek = draft_messages(DraftRequest(preset="geek").checked(), 5, [])[1]["content"]
+        mixed = draft_messages(DraftRequest(preset="todos").checked(), 5, [])[1]["content"]
+        self.assertIn("cinema", pop)
+        self.assertIn("videogames", geek)
+        self.assertIn("cultura nerd/geek", mixed)
+        for text in (pop, geek, mixed):
+            self.assertIn("não mudam com o tempo", text)
+        self.assertNotIn("não mudam com o tempo", draft_messages(DraftRequest(preset="geral").checked(), 5, [])[1]["content"])
+
+    def test_budget_grows_with_the_count(self):
+        self.assertEqual(request_budget(3), 3)
+        self.assertEqual(request_budget(100), 30)
+        self.assertEqual(request_budget(500), 150)
 
 
 class GenerateTests(StoreCase):
@@ -127,7 +147,9 @@ class GenerateTests(StoreCase):
 
     def test_answers_are_shuffled_out_of_the_first_position(self):
         items = [question(prompt, (f"Certa {index}", "B", "C", "D")) for index, prompt in enumerate(DISTINCT)]
-        run = generate_drafts(FakeProvider(answer(*items)), DraftRequest(count=10), self.store, rng=random.Random(7))
+        provider = FakeProvider(answer(*items[:CHUNK]), answer(*items[CHUNK:]))
+        run = generate_drafts(provider, DraftRequest(count=10), self.store, rng=random.Random(7))
+        self.assertEqual(len(run.created), 10)
         positions = {self.store.get(entry["id"])["correctIndex"] for entry in run.created}
         self.assertGreater(len(positions), 1)
 
@@ -140,11 +162,13 @@ class GenerateTests(StoreCase):
             question("Qual cor resulta de azul com amarelo?", ("Verde", "verde ", "Roxo", "Laranja")),
             question("Qual animal é o maior mamífero do planeta?", ("Baleia-azul", "Elefante", "Girafa")),
             question("Qual destes é um número primo de dois dígitos?", ("11", "12", "14", "Todas as anteriores")),
+        ), answer(
             question("Qual destes instrumentos tem teclas brancas e pretas?", ("Piano" * 20, "Violão", "Flauta", "Bateria")),
             question("Qual é a capital da França?", ("Paris", "Roma", "Madri", "Berlim")),
             question("Qual é a capital da França?", ("Paris", "Lyon", "Nice", "Lille")),
         ), answer(), answer())
         run = generate_drafts(provider, DraftRequest(count=8), self.store, installed=installed, rng=random.Random(1))
+        self.assertEqual(run.requests, request_budget(8))
         self.assertEqual([entry["prompt"] for entry in run.created], ["Qual é a capital da França?"])
         reasons = [entry["reason"] for entry in run.rejected]
         self.assertEqual(sum("parecida" in reason for reason in reasons), 3)
@@ -155,23 +179,52 @@ class GenerateTests(StoreCase):
         known = provider.calls[-1][0][1]["content"]
         self.assertIn("Qual é a capital do Ceará?", known)
 
-    def test_more_rounds_fill_what_is_missing_then_stop(self):
+    def test_more_requests_fill_what_is_missing_then_stop(self):
         provider = FakeProvider(
             "isto não é JSON",
             answer(question("Qual é o símbolo químico do ouro?", ("Au", "Ag", "Fe", "Cu"))),
             answer(question("Qual é o símbolo químico do ouro?", ("Au", "Ag", "Fe", "Cu"))),
         )
         run = generate_drafts(provider, DraftRequest(count=3), self.store)
-        self.assertEqual((run.state, run.round, len(run.created)), ("done", MAX_ROUNDS, 1))
+        self.assertEqual((run.state, run.requests, len(run.created)), ("done", request_budget(3), 1))
         self.assertIn("fora do formato", run.rejected[0]["reason"])
         self.assertIn("Escreva 2 pergunta(s)", provider.calls[2][0][1]["content"])
-        self.assertEqual(provider.calls[2][1]["properties"]["questions"]["maxItems"], 3)
+        self.assertEqual(provider.calls[2][1]["properties"]["questions"]["maxItems"], 2)
 
     def test_extra_questions_beyond_the_request_are_ignored(self):
         items = [question(prompt) for prompt in DISTINCT[:4]]
         run = generate_drafts(FakeProvider(answer(*items)), DraftRequest(count=2), self.store)
         self.assertEqual(len(run.created), 2)
         self.assertEqual(self.store.counts()["draft"], 2)
+
+    def test_parallel_requests_and_each_draft_announced_when_saved(self):
+        lock = threading.Lock()
+        letters = random.Random(5)
+        active, peak = [0], [0]
+
+        def unique():  # random letters: no two prompts look alike
+            return "".join(letters.choice("abcdefghijklmnopqrstuvwxyz ") for _ in range(40)) + "?"
+
+        class Slow:
+            label = "lento"
+
+            def complete(self, messages, schema):
+                with lock:
+                    active[0] += 1
+                    peak[0] = max(peak[0], active[0])
+                    count = schema["properties"]["questions"]["maxItems"]
+                    items = [question(unique()) for _ in range(count)]
+                time.sleep(0.05)
+                with lock:
+                    active[0] -= 1
+                return answer(*items)
+
+        announced = []
+        run = generate_drafts(Slow(), DraftRequest(count=20, parallel=3), self.store, on_created=announced.append)
+        self.assertEqual((run.state, len(run.created)), ("done", 20))
+        self.assertEqual(peak[0], 3)
+        self.assertEqual([item["id"] for item in announced], [entry["id"] for entry in run.created])
+        self.assertEqual(self.store.counts()["draft"], 20)
 
     def test_cancel_discards_the_answer_in_flight(self):
         run = DraftRun(DraftRequest(count=1))
@@ -313,7 +366,8 @@ class DesktopDraftTests(unittest.TestCase):
 
     def test_invalid_requests_come_back_as_errors(self):
         self.api.save_draft_settings("http://127.0.0.1:9", "m")
-        self.assertIn("1 a 10", self.api.drafts_generate({"count": 50})["error"])
+        self.assertIn("1 a 500", self.api.drafts_generate({"count": 600})["error"])
+        self.assertIn("pedidos simultâneos", self.api.drafts_generate({"count": 5, "parallel": 9})["error"])
 
 
 if __name__ == "__main__":

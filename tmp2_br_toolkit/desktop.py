@@ -2,9 +2,11 @@
 
 import json
 import logging
+import queue
 import secrets
 import sqlite3
 import threading
+from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
 from subprocess import SubprocessError
@@ -325,6 +327,9 @@ class InstallationApi:
     def library_reopen(self, question_id):
         return self._change(question_id, "reopen")
 
+    def library_bulk(self, question_ids, action):
+        return self._library_call(lambda: self._store().bulk(list(question_ids or []), action))
+
     def library_revert(self, question_id, number):
         return self._change(question_id, "revert", int(number))
 
@@ -447,7 +452,11 @@ class InstallationApi:
             return {"error": str(error)}
 
     def drafts_generate(self, request):
-        """Start a generation in the background; poll ``drafts_job`` for progress."""
+        """Start a generation in the background; poll ``drafts_job`` for progress.
+
+        With ``audio``, each saved draft goes straight to a narration queue that runs alongside the
+        model's next requests, so its clips are already in the cache when someone listens or applies.
+        """
         def start():
             settings = load_settings(self._drafts_path())
             if not settings:
@@ -457,6 +466,8 @@ class InstallationApi:
                 topic=request.get("topic") or None,
                 difficulty=request.get("difficulty") or None,
                 options=int(request.get("options") or 4),
+                preset=request.get("preset") or None,
+                parallel=int(request.get("parallel") or 1),
             ).checked()
             provider = LocalChatProvider(settings["url"], settings["model"])
             store = self._store()
@@ -470,14 +481,55 @@ class InstallationApi:
                 run = DraftRun(wanted)
                 self._draft_run = run
 
+            clips: queue.Queue = queue.Queue()
+            generator = voice = None
+            if request.get("audio", True):
+                try:
+                    voice = self._voices.active_model()
+                    generator = self._generator(voice)
+                except (OSError, RuntimeError, ValueError) as error:
+                    run.audio_error = f"Sem narração junto: {error}"
+            run.audio_enabled = run.audio_active = generator is not None
+            target = self._listening_format()
+
+            def on_created(item):
+                if generator is None:
+                    return
+                question = {key: value for key, value in item.items() if value is not None}
+                for script in (question["narrationScript"], introduction_script(question)):
+                    run.audio_total += 1
+                    clips.put(script)
+
+            def narrate():
+                try:
+                    while True:
+                        try:
+                            script = clips.get(timeout=0.2)
+                        except queue.Empty:
+                            if run.state != "running":
+                                return
+                            continue
+                        if run.cancel:
+                            continue  # drain without synthesizing
+                        try:
+                            generator.synthesize(script, target)
+                            run.audio_done += 1
+                        except (OSError, RuntimeError, ValueError, SubprocessError) as error:
+                            run.audio_failed += 1
+                            run.audio_error = str(error)
+                finally:
+                    run.audio_active = False
+
             def work():
                 try:
-                    generate_drafts(provider, wanted, store, installed=installed, run=run)
+                    generate_drafts(provider, wanted, store, installed=installed, run=run, on_created=on_created)
                     log.info("Rascunhos gerados: %d criados, %d descartados", len(run.created), len(run.rejected))
                 except (OSError, sqlite3.Error, ValueError) as error:
                     log.warning("Falha na geração de rascunhos: %s", error, exc_info=True)
                     run.state, run.error = "error", str(error)
 
+            if generator is not None:
+                threading.Thread(target=narrate, name="toolkit-draft-audio", daemon=True).start()
             threading.Thread(target=work, name="toolkit-draft-job", daemon=True).start()
             return run.snapshot()
 
@@ -618,7 +670,17 @@ class InstallationApi:
             {"position": position, "question": item["question"], "appliedAt": item["appliedAt"]}
             for position, item in sorted(state["slots"].items())
         ]
+        questions = {slot["question"] for slot in slots}
+        test_mode = None
+        if len(slots) > 1 and len(questions) == 1:
+            question_id = next(iter(questions))
+            try:
+                prompt = self._store().get(question_id)["prompt"]
+            except (ValueError, sqlite3.Error):
+                prompt = None
+            test_mode = {"question": question_id, "prompt": prompt, "positions": len(slots)}
         return {
+            "testMode": test_mode,
             "available": True,
             "slots": slots,
             "changedFiles": len(state["files"]),
@@ -642,7 +704,7 @@ class InstallationApi:
             options = batch or {"kind": "test"}
             self._store().record_applied(entered, left, kind=options["kind"], seed=options.get("seed"), settings=options.get("settings"))
 
-    def _write_result(self, action, batch: dict | None = None):
+    def _write_result(self, action, batch: dict | None = None, *, record: bool = True):
         try:
             before = self._installer().state()["slots"]
         except (ApplyError, OSError, RuntimeError, ValueError):
@@ -666,7 +728,7 @@ class InstallationApi:
                  if isinstance(result, dict) else result)
         self._forget_discovery()
         response = {"result": result, "status": self.get_apply_status()}
-        if before is not None:
+        if before is not None and record:
             try:
                 self._record_history(before, self._installer().state()["slots"], batch)
             except (ApplyError, OSError, ValueError, sqlite3.Error) as error:
@@ -691,6 +753,70 @@ class InstallationApi:
             return installer.apply(changeset)
 
         return self._write_result(apply)
+
+    # Test mode: one question in every position -----------------------------------------------
+
+    def test_mode_options(self):
+        """How many positions the test can fill and which library questions fit them."""
+        def options():
+            discovery = self._current_discovery() if self._inventory else None
+            if discovery is None:
+                return {"available": False, "positions": 0, "questions": []}
+            sizes = Counter(len(position["options"]) for position in discovery.to_json()["positions"])
+            questions = [
+                {"id": item["id"], "prompt": item["prompt"], "status": item["status"], "topic": item["topic"],
+                 "positions": sizes.get(len(item["options"]), 0)}
+                for item in self._store().list_questions() if item["status"] != "archived"
+            ]
+            return {
+                "available": True,
+                "positions": sum(sizes.values()),
+                "introductions": sum(1 for slot in discovery.slot_maps.values() if slot.introduction),
+                "byOptions": {str(size): count for size, count in sorted(sizes.items())},
+                "questions": questions,
+            }
+
+        return self._library_call(options)
+
+    def test_mode_apply(self, question_id):
+        """Put one library question, even a draft, in every compatible position at once, so any
+        question the game draws shows whether the replacement works. Not recorded in the history."""
+        try:
+            item = self._store().get(question_id)
+            if item["status"] == "archived":
+                raise ValueError("Escolha uma pergunta que não esteja arquivada.")
+            question = self._store().as_catalog_question(question_id)
+            voice = self._voices.active_model()
+            generator = self._generator(voice)
+        except (OSError, RuntimeError, ValueError, sqlite3.Error) as error:
+            return {"error": str(error)}
+        if self._inventory is None:
+            return {"error": "Leia a instalação antes de usar o modo de teste."}
+
+        def apply():
+            installer = self._installer()
+            discovery = self._current_discovery()
+            if discovery is None:
+                raise ValueError("Nenhuma posição reconhecida na instalação.")
+            sizes = {position["id"]: len(position["options"]) for position in discovery.to_json()["positions"]}
+            slots = [slot for slot_id, slot in discovery.slot_maps.items() if sizes.get(slot_id) == len(question["options"])]
+            if not slots:
+                raise ValueError("Nenhuma posição tem o mesmo número de alternativas desta pergunta.")
+            clips: dict[tuple[str, AudioFormat], bytes] = {}
+
+            def clip(script, target):
+                if (script, target) not in clips:
+                    clips[script, target] = generator.synthesize(script, target)
+                return clips[script, target]
+
+            placements = []
+            for slot in slots:
+                audio = {name: clip(script, target) for name, (script, target) in audio_targets(slot, question).items()}
+                placements.append(Placement(slot, question, audio))
+            log.info("Modo de teste: %d posições com uma pergunta", len(placements))
+            return installer.apply(build_batch(installer.root, placements))
+
+        return self._write_result(apply, record=False)
 
     # Fix Questions -----------------------------------------------------------------------------
 

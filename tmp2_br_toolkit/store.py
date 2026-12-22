@@ -94,6 +94,10 @@ MIGRATIONS = (
         last_removed_at TEXT
     );
     """,
+    # Approved in bulk without the individual fact check and listening; cleared by any later change.
+    """
+    ALTER TABLE questions ADD COLUMN review_waived_at TEXT
+    """,
 )
 
 
@@ -226,6 +230,7 @@ class LibraryStore:
             "updatedAt": row["updated_at"],
             "approvedAt": row["approved_at"],
             "factChecked": row["fact_checked_at"] is not None,
+            "reviewWaived": row["review_waived_at"] is not None,
             "narrationListened": ("narration", _script_hash(content["narrationScript"])) in listened,
             "introductionListened": bool(content["introductionScript"])
             and ("introduction", _script_hash(content["introductionScript"])) in listened,
@@ -346,7 +351,7 @@ class LibraryStore:
         with self._transaction() as db:
             self._insert_revision(db, question_id, number, content, source)
             db.execute(
-                "UPDATE questions SET current_revision = ?, status = ?, updated_at = ?,"
+                "UPDATE questions SET current_revision = ?, status = ?, updated_at = ?, review_waived_at = NULL,"
                 " approved_at = CASE WHEN ? = 'approved' THEN approved_at END WHERE id = ?",
                 (number, status, _now(), status, question_id),
             )
@@ -366,7 +371,8 @@ class LibraryStore:
                 (_now() if checked else None, question_id, current["revision"]),
             )
             if not checked and current["status"] == "approved":
-                db.execute("UPDATE questions SET status = 'draft', approved_at = NULL WHERE id = ?", (question_id,))
+                db.execute("UPDATE questions SET status = 'draft', approved_at = NULL, review_waived_at = NULL WHERE id = ?",
+                           (question_id,))
         return self.get(question_id)
 
     def record_listening(self, question_id: str, role: str, script: str, voice: str) -> dict:
@@ -482,7 +488,7 @@ class LibraryStore:
     def _set_status(self, question_id: str, status: str) -> dict:
         with self._transaction() as db:
             db.execute(
-                "UPDATE questions SET status = ?, updated_at = ?,"
+                "UPDATE questions SET status = ?, updated_at = ?, review_waived_at = NULL,"
                 " approved_at = CASE WHEN ? = 'approved' THEN ? END WHERE id = ?",
                 (status, _now(), status, _now(), question_id),
             )
@@ -493,6 +499,49 @@ class LibraryStore:
         if item["blockers"]:
             raise LibraryError(" ".join(item["blockers"]))
         return self._set_status(question_id, "approved")
+
+    def bulk(self, question_ids: list[str], action: str) -> dict:
+        """Apply ``action`` to many library questions in one transaction.
+
+        ``approve`` approves only drafts with nothing pending; ``approve_waived`` approves every draft and
+        records, for those with something pending, that the individual review was waived; ``archive`` and
+        ``reopen`` change the status. Returns how many changed and, for ``approve``, which ones still wait.
+        """
+        if action not in {"approve", "approve_waived", "archive", "reopen"}:
+            raise LibraryError("Ação em lote desconhecida.")
+        ids = list(dict.fromkeys(question_ids))
+        if not ids:
+            raise LibraryError("Selecione pelo menos uma pergunta.")
+        items = {}
+        for start in range(0, len(ids), 500):  # SQLite caps the number of parameters
+            chunk = ids[start : start + 500]
+            for row in self._current_rows(f"WHERE q.id IN ({','.join('?' * len(chunk))})", tuple(chunk)):
+                items[row["id"]] = self._summary(row)
+        missing = [question_id for question_id in ids if question_id not in items]
+        if missing:
+            raise LibraryError(f"{len(missing)} pergunta(s) não encontrada(s) na biblioteca.")
+        now = _now()
+        changed, pending = 0, []
+        with self._transaction() as db:
+            for question_id in ids:
+                item = items[question_id]
+                if action in {"archive", "reopen"}:
+                    status = "archived" if action == "archive" else "draft"
+                    if item["status"] == status:
+                        continue
+                    db.execute("UPDATE questions SET status = ?, approved_at = NULL, review_waived_at = NULL,"
+                               " updated_at = ? WHERE id = ?", (status, now, question_id))
+                else:
+                    if item["status"] != "draft":
+                        continue
+                    if action == "approve" and item["blockers"]:
+                        pending.append(question_id)
+                        continue
+                    waived = now if item["blockers"] else None
+                    db.execute("UPDATE questions SET status = 'approved', approved_at = ?, review_waived_at = ?,"
+                               " updated_at = ? WHERE id = ?", (now, waived, now, question_id))
+                changed += 1
+        return {"changed": changed, "pending": pending, "selected": len(ids)}
 
     def archive(self, question_id: str) -> dict:
         self.get(question_id)

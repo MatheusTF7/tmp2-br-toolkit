@@ -3,7 +3,15 @@
   const api = () => window.pywebview.api;
 
   // Library: generate drafts ------------------------------------------------------------------
+  const preset = $('#drafts-preset');
+  const libraryTopics = $('#drafts-library-topics');
+  const topicField = $('#drafts-topic-field');
   const topic = $('#drafts-topic');
+  const topicList = $('#topic-list');
+  const parallel = $('#drafts-parallel');
+  const withAudio = $('#drafts-audio');
+  const audioProgress = $('#drafts-audio-progress');
+  const audioStatus = $('#drafts-audio-status');
   const count = $('#drafts-count');
   const difficulty = $('#drafts-difficulty');
   const options = $('#drafts-options');
@@ -29,7 +37,10 @@
   let shownCreated = 0;
 
   function renderButtons() {
-    const valid = Number(count.value) >= 1 && Number(count.value) <= 10;
+    const custom = preset.value === 'custom';
+    topicField.hidden = !custom;
+    const valid = Number.isInteger(Number(count.value)) && Number(count.value) >= 1 && Number(count.value) <= 500
+      && (!custom || topic.value.trim().length > 0);
     generate.disabled = !configured || running || !valid;
     cancel.hidden = !running;
     progress.hidden = !running;
@@ -52,7 +63,8 @@
     progress.max = run.requested;
     progress.value = run.created.length;
     created.hidden = run.created.length === 0;
-    created.replaceChildren(...run.created.map(question => {
+    const recent = run.created.slice(-30);
+    created.replaceChildren(...recent.map(question => {
       const open = document.createElement('button');
       open.type = 'button';
       open.textContent = 'Abrir';
@@ -61,6 +73,7 @@
       });
       return item(question.topic ? `${question.prompt} (${question.topic})` : question.prompt, open);
     }));
+    if (run.created.length > recent.length) created.prepend(item(`… e mais ${run.created.length - recent.length} anterior(es), já na lista acima.`));
     rejected.hidden = run.rejected.length === 0;
     rejectedSummary.textContent = `Descartadas (${run.rejected.length})`;
     rejectedList.replaceChildren(...run.rejected.map(entry => item(entry.prompt ? `${entry.prompt} — ${entry.reason}` : entry.reason)));
@@ -69,7 +82,19 @@
       window.dispatchEvent(new CustomEvent('toolkit-library-refresh'));
     }
     const made = `${run.created.length} de ${run.requested} rascunho(s)`;
-    if (running) status.textContent = `Gerando… rodada ${run.round} de ${run.rounds}. ${made} até agora. O modelo pode levar alguns minutos.`;
+    const audio = run.audio || {};
+    audioProgress.hidden = !audio.enabled || !audio.total;
+    audioProgress.max = Math.max(1, audio.total || 0);
+    audioProgress.value = audio.done || 0;
+    if (audio.enabled && audio.total) {
+      const failed = audio.failed ? ` ${audio.failed} falharam: ${audio.error}` : '';
+      audioStatus.textContent = `Narração: ${audio.done} de ${audio.total} áudio(s) prontos.${failed}`;
+    } else {
+      audioStatus.textContent = audio.error || '';
+    }
+    const generating = run.generation === 'running';
+    if (running && generating) status.textContent = `Gerando… pedido ${run.requests} de até ${run.budget}. ${made} até agora.`;
+    else if (running) status.textContent = `${made} criados. Terminando as narrações…`;
     else if (run.state === 'done') status.textContent = run.created.length ? `${made} criados. Revise os fatos de cada um antes de aprovar.` : 'Nenhum rascunho aproveitável. Veja os descartados e tente outro tema ou modelo.';
     else if (run.state === 'cancelled') status.textContent = `Geração cancelada. ${made} criados.`;
     else if (run.state === 'error') status.textContent = run.error;
@@ -93,11 +118,15 @@
     renderButtons();
     status.textContent = 'Pedindo ao modelo…';
     try {
+      const choice = preset.value;
       const run = await api().drafts_generate({
-        topic: topic.value.trim(),
+        preset: choice.startsWith('topic:') || choice === 'custom' ? '' : choice,
+        topic: choice === 'custom' ? topic.value.trim() : choice.startsWith('topic:') ? choice.slice(6) : '',
         count: Number(count.value),
         difficulty: difficulty.value,
         options: Number(options.value),
+        parallel: Number(parallel.value),
+        audio: withAudio.checked,
       });
       if (run.error) throw new Error(run.error);
       renderRun(run);
@@ -120,6 +149,23 @@
   });
 
   count.addEventListener('input', renderButtons);
+  topic.addEventListener('input', renderButtons);
+  preset.addEventListener('change', () => {
+    renderButtons();
+    if (preset.value === 'custom') topic.focus();
+  });
+
+  // The library's topics, kept in step with the list the editor uses.
+  function fillTopics() {
+    const chosen = preset.value;
+    const names = [...topicList.options].map(option => option.value).filter(Boolean);
+    libraryTopics.replaceChildren(...names.map(name => new Option(name, `topic:${name}`)));
+    libraryTopics.hidden = names.length === 0;
+    if ([...preset.options].some(option => option.value === chosen)) preset.value = chosen;
+    else preset.value = 'geral';
+  }
+  new MutationObserver(fillTopics).observe(topicList, { childList: true });
+  fillTopics();
 
   function showModels(names, selected) {
     model.replaceChildren(...names.map(name => new Option(name, name)));

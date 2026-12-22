@@ -7,6 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="../../assets/brand/favicon.svg">
   <link rel="stylesheet" href="style.css">
   <script src="errors.js"></script>
+  <script src="select.js" defer></script>
   <script src="shell.js" defer></script>
   <script src="installation.js" defer></script>
   <script src="library.js" defer></script>
@@ -16,6 +17,7 @@
   <script src="history.js" defer></script>
   <script src="voice-models.js" defer></script>
   <script src="drafts.js" defer></script>
+  <script src="test-mode.js" defer></script>
   <script src="apply.js" defer></script>
 </head>
 <body>
@@ -150,10 +152,28 @@
           <label>Busca <input id="library-filter-search" type="search" placeholder="Enunciado, roteiro ou ID" autocomplete="off"></label>
         </div>
         <p id="library-empty" hidden></p>
+        <div id="bulk-bar" class="bulk-bar" hidden>
+          <p id="bulk-count" role="status" aria-live="polite"></p>
+          <div class="actions">
+            <button id="bulk-approve" type="button">Aprovar as prontas</button>
+            <button id="bulk-approve-waived" class="primary" type="button">Aprovar sem revisão individual…</button>
+            <button id="bulk-archive" type="button">Arquivar</button>
+            <button id="bulk-reopen" type="button">Voltar para rascunho</button>
+            <button id="bulk-clear" type="button">Limpar seleção</button>
+          </div>
+          <div id="bulk-confirm" class="confirm" hidden>
+            <p id="bulk-confirm-text"></p>
+            <div class="actions">
+              <button id="bulk-confirm-button" class="primary" type="button">Aprovar</button>
+              <button id="bulk-confirm-cancel" type="button">Cancelar</button>
+            </div>
+          </div>
+          <p id="bulk-status" role="status" aria-live="polite"></p>
+        </div>
         <div class="table-wrap">
           <table id="library-table" hidden>
             <thead>
-              <tr><th scope="col">Enunciado</th><th scope="col">Tema</th><th scope="col">Status</th><th scope="col">Pendências</th></tr>
+              <tr><th scope="col" class="select-cell"><input id="select-all" type="checkbox" aria-label="Selecionar todas as perguntas listadas"></th><th scope="col">Enunciado</th><th scope="col">Tema</th><th scope="col">Status</th><th scope="col">Pendências</th></tr>
             </thead>
             <tbody id="library-rows"></tbody>
           </table>
@@ -162,10 +182,24 @@
 
       <section id="drafts" class="card" aria-labelledby="drafts-title">
         <h2 id="drafts-title">Gerar rascunhos</h2>
-        <p id="drafts-intro">Um modelo de linguagem local escreve perguntas novas. Elas entram como rascunho e só podem ser aprovadas depois da revisão factual e da escuta, como as outras. Modelos pequenos erram fatos com frequência.</p>
+        <p id="drafts-intro">Um modelo de linguagem local escreve perguntas novas, que entram como rascunho. Revise uma a uma ou aprove várias de uma vez na lista acima. Modelos pequenos erram fatos com frequência.</p>
         <form id="drafts-form" class="batch-grid">
-          <label class="field">Tema <input id="drafts-topic" list="topic-list" placeholder="Conhecimentos gerais" autocomplete="off" maxlength="80"></label>
-          <label class="field">Quantidade <input id="drafts-count" type="number" min="1" max="10" value="5" required></label>
+          <label class="field">Tema
+            <select id="drafts-preset">
+              <optgroup label="Coleções">
+                <option value="geral">Conhecimentos gerais</option>
+                <option value="todos">Todos os temas</option>
+                <option value="pop">Cultura pop</option>
+                <option value="geek">Cultura nerd/geek</option>
+              </optgroup>
+              <optgroup id="drafts-library-topics" label="Temas da biblioteca"></optgroup>
+              <optgroup label="Outro">
+                <option value="custom">Escrever um tema…</option>
+              </optgroup>
+            </select>
+          </label>
+          <label id="drafts-topic-field" class="field" hidden>Tema escrito <input id="drafts-topic" list="topic-list" placeholder="Ex.: Copa do Mundo" autocomplete="off" maxlength="80"></label>
+          <label class="field">Quantidade <input id="drafts-count" type="number" min="1" max="500" value="20" required></label>
           <label class="field">Dificuldade
             <select id="drafts-difficulty">
               <option value="">Variada</option>
@@ -177,13 +211,22 @@
           <label class="field">Alternativas
             <select id="drafts-options"><option value="4">4</option><option value="3">3</option></select>
           </label>
+          <label class="field">Pedidos simultâneos
+            <select id="drafts-parallel">
+              <option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option>
+            </select>
+          </label>
         </form>
+        <label class="check"><input id="drafts-audio" type="checkbox" checked> Gerar a narração e a introdução de cada pergunta assim que ela chegar</label>
+        <p class="hint">Mais pedidos simultâneos aceleram se o servidor permitir (no llama.cpp, <code>--parallel</code>; no Ollama, <code>OLLAMA_NUM_PARALLEL</code>). Cada pedido traz até 5 perguntas.</p>
         <div class="actions">
           <button id="drafts-generate" class="primary" type="button" disabled>Gerar rascunhos</button>
           <button id="drafts-cancel" type="button" hidden>Cancelar</button>
         </div>
-        <progress id="drafts-progress" aria-label="Progresso da geração" hidden></progress>
+        <progress id="drafts-progress" aria-label="Perguntas geradas" hidden></progress>
         <p id="drafts-status" role="status" aria-live="polite"></p>
+        <progress id="drafts-audio-progress" aria-label="Narrações geradas" hidden></progress>
+        <p id="drafts-audio-status" role="status" aria-live="polite"></p>
         <ul id="drafts-created" class="drafts-list" hidden></ul>
         <details id="drafts-rejected" hidden>
           <summary id="drafts-rejected-summary">Descartadas</summary>
@@ -270,6 +313,20 @@
       <h1 tabindex="-1">Mix Shuffle</h1>
       <p>Sorteie um lote de perguntas aprovadas para as posições do jogo, confira o que entra e o que sai e aplique de uma vez. O lote novo substitui o anterior.</p>
     </header>
+    <section id="test-mode" class="card" aria-labelledby="test-mode-title">
+      <h2 id="test-mode-title">Modo de teste: uma pergunta em todas as posições</h2>
+      <p>Coloca a mesma pergunta em todas as posições compatíveis do jogo de uma vez. Qualquer pergunta que o jogo sortear será ela, então dá para conferir o texto, a pontuação e a narração sem depender da sorte. Vale também para rascunhos. Não entra no histórico. Quando terminar, use <strong>Restaurar originais</strong> em Instalação.</p>
+      <p id="test-mode-intro" role="status" aria-live="polite">Leia a instalação para usar o modo de teste.</p>
+      <div class="batch-grid">
+        <label class="field">Pergunta de teste <select id="test-mode-question"></select></label>
+      </div>
+      <p id="test-mode-fit" class="hint"></p>
+      <label class="check"><input id="test-mode-closed" type="checkbox"> O jogo está fechado.</label>
+      <div class="actions">
+        <button id="test-mode-apply" class="primary" type="button" disabled>Aplicar em todas as posições</button>
+      </div>
+      <p id="test-mode-status" role="status" aria-live="polite"></p>
+    </section>
     <section id="batch" class="card" aria-labelledby="batch-title">
       <h2 id="batch-title">Lote</h2>
       <p id="batch-intro" role="status" aria-live="polite">Leia a instalação e aprove perguntas na Biblioteca para sortear um lote.</p>

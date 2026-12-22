@@ -64,12 +64,19 @@ def similarity(first: str, second: str) -> float:
 def find_similar(prompt: str, candidates: list[tuple[str, str]], threshold: float = 0.85) -> list[dict]:
     """Candidates ``(id, prompt)`` whose prompt equals or closely resembles ``prompt``."""
     target = normalized_text(prompt)
+    matcher = SequenceMatcher(None)
+    matcher.set_seq2(target)  # the side SequenceMatcher indexes: reused for every candidate
     matches = []
     for candidate_id, text in candidates:
-        if normalized_text(text) == target:
+        other = normalized_text(text)
+        if other == target:
             matches.append({"id": candidate_id, "prompt": text, "score": 1.0})
             continue
-        score = similarity(prompt, text)
+        matcher.set_seq1(other)
+        # The quick ratios are upper bounds: most candidates are ruled out without the full comparison.
+        if matcher.real_quick_ratio() < threshold or matcher.quick_ratio() < threshold:
+            continue
+        score = matcher.ratio()
         if score >= threshold:
             matches.append({"id": candidate_id, "prompt": text, "score": round(score, 3)})
     return sorted(matches, key=lambda item: -item["score"])

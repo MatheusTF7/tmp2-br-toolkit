@@ -265,6 +265,15 @@ Montar o esqueleto já na v0.2–v0.4 e preencher a cada versão:
 - **Geração em segundo plano**, com progresso e cancelamento entre rodadas. Na Biblioteca, o cartão "Gerar rascunhos" lista os criados, com botão para abrir no editor, e os descartados.
 - **Medido com Ollama e um modelo de 7B para programação (Q4):** 3 a 4 perguntas em 20 a 60 s, no formato certo, mas com erros factuais frequentes. Recomendação na interface: modelo de instrução multilíngue de 7B ou maior.
 
+## v1.0.1: Melhorias de uso (concluído)
+
+- **Temas da geração:** coleções Conhecimentos gerais, Todos os temas, Cultura pop e Cultura nerd/geek, os temas da biblioteca ou um tema livre. Para pop e geek, o prompt pede fatos que não mudam com o tempo.
+- **Escala da geração:** até 500 perguntas por geração, com 5 por pedido e de 1 a 4 pedidos simultâneos. O orçamento de pedidos cresce com a quantidade. A checagem de parecidas usa os limites rápidos do `SequenceMatcher` antes da comparação completa.
+- **Narração junto da geração:** cada rascunho salvo vai para uma fila de síntese (narração e introdução) que roda em paralelo com os próximos pedidos. A síntese do Piper passou a ter uma trava global, porque o eSpeak NG não é seguro entre threads.
+- **Aprovação em massa:** seleção na lista e ações em lote (aprovar as prontas, aprovar sem revisão individual, arquivar, voltar para rascunho). A migração 4 grava `review_waived_at`, exibido como "Aprovada em lote", e qualquer mudança posterior apaga essa marca.
+- **Modo de teste:** uma pergunta em todas as posições compatíveis, numa única troca e sem histórico. A montagem da troca passou a ler cada JSON uma vez, o que leva 915 posições a 1,8 s na cópia lida.
+- **Seletores:** `select.js` substitui a aparência dos `<select>` e do balão do `datalist` por uma lista com o estilo do tema, com teclado, busca em listas longas e grupos. O `<select>` nativo continua guardando o valor. Os campos numéricos e as caixas de seleção ganharam o estilo do tema.
+
 ## v1.0: Distribuição (concluído, falta a prova no jogo)
 
 - **Build:** `packaging/build.ps1` gera `dist\TMP2 BR Toolkit` com o PyInstaller (`onedir`, spec em `packaging/tmp2-br-toolkit.spec`), com o ffmpeg do `imageio-ffmpeg`, o onnxruntime e o Piper com os dados do eSpeak NG. O zip tem cerca de 110 MB. Os modelos continuam sendo baixados pelo app.
