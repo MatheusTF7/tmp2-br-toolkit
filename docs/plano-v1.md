@@ -62,11 +62,13 @@ Tudo isso com histórico, recuperação após falha e um executável distribuív
 
 ## v0.3: Prova controlada (Fase 1)
 
-**`backup.py`**
+**`backup.py`** (concluído)
 
-- Um snapshot imutável por impressão da versão do jogo (hashes dos arquivos afetados mais um manifesto do inventário).
-- Copiar, conferir o hash da cópia e só então liberar a escrita.
-- Nunca fazer backup de um arquivo que diverge do estado esperado.
+- Um repositório por instalação em `%LOCALAPPDATA%\TMP2 BR Toolkit\backups\<chave da pasta>`. Os originais ficam guardados pelo hash, em somente leitura, com um `manifest.json` que liga cada caminho ao hash e ao tamanho do original.
+- `capture` funciona como tudo ou nada: só copia se cada arquivo ainda tiver o hash visto na descoberta. Confere o hash da cópia antes de registrar. Um arquivo já capturado nunca é substituído.
+- `restore` recebe o estado aplicado esperado e verifica tudo antes de escrever. Pula arquivos já originais. Se algum arquivo estiver em estado inesperado (por exemplo, depois de uma atualização do jogo), interrompe, a menos que o usuário confirme `force`. Ao final, confere byte a byte.
+- A identificação da versão do jogo é por arquivo: o original registrado no manifesto, o último estado aplicado ou "divergente". Guardar o estado aplicado é tarefa do `apply.py`.
+- `safe_files.atomic_write` (arquivo temporário, `fsync` e `os.replace`) fica disponível para o `apply.py`.
 
 **`changeset.py`**
 
