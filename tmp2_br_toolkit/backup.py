@@ -101,13 +101,8 @@ class BackupStore:
         if not pending:
             return []
 
-        (self.directory / "objects").mkdir(parents=True, exist_ok=True)
-        for digest, data in {digest: data for digest, data in pending.values()}.items():
-            target = self._object(digest)
-            if not target.exists() or sha256(target.read_bytes()) != digest:
-                atomic_write(target, data, read_only=True)
-            if sha256(target.read_bytes()) != digest:
-                raise BackupError("A cópia do original não confere com o arquivo lido.")
+        for data in {digest: data for digest, data in pending.values()}.values():
+            self.stash(data)
 
         captured_at = _now()
         self._manifest["created"] = self._manifest["created"] or captured_at
@@ -115,6 +110,26 @@ class BackupStore:
             known[path] = {"sha256": digest, "size": len(data), "capturedAt": captured_at}
         self._save_manifest()
         return sorted(pending)
+
+    def stash(self, data: bytes) -> str:
+        """Keep any file state by content, read-only, and return its hash."""
+        digest = sha256(data)
+        target = self._object(digest)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.exists() or sha256(target.read_bytes()) != digest:
+            atomic_write(target, data, read_only=True)
+        if sha256(target.read_bytes()) != digest:
+            raise BackupError("A cópia guardada não confere com o arquivo lido.")
+        return digest
+
+    def read_object(self, digest: str) -> bytes:
+        try:
+            data = self._object(digest).read_bytes()
+        except OSError as error:
+            raise BackupError("Uma cópia guardada está ausente.") from error
+        if sha256(data) != digest:
+            raise BackupError("Uma cópia guardada foi alterada.")
+        return data
 
     def verify(self, paths: Iterable[str] | None = None) -> list[str]:
         """List captured paths whose stored original is missing or altered."""

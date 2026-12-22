@@ -79,12 +79,25 @@ Tudo isso com histórico, recuperação após falha e um executável distribuív
 - Antes de devolver, relê os bytes planejados seguindo o `SlotMap` e confere que a pergunta foi aplicada como esperado.
 - Ensaio em memória na instalação local, com a voz ativa: 4 arquivos numa posição com introdução e síntese em cerca de 3 s.
 
-**`apply.py`**
+**`apply.py`** (concluído)
 
-- Confirma que o jogo está fechado (processo e abertura exclusiva).
-- Grava um journal (`aplicando`), faz `os.replace` arquivo a arquivo e fecha o journal.
-- Se algo falhar no meio, faz o rollback pelo backup.
-- Na inicialização, se houver um journal pendente, oferece recuperar.
+- `game_process.py` confirma que o jogo está fechado sem depender do nome do processo, com duas verificações:
+  - processos cujo executável está dentro da pasta do jogo, ou que são um dos `.exe` da pasta mais próxima acima dela (o lançador do pacote);
+  - arquivos da troca abertos por outro programa (abertura exclusiva).
+- `Installer.apply` faz, nesta ordem:
+  1. confere que não há journal pendente;
+  2. confere que o jogo está fechado;
+  3. confere os hashes do changeset;
+  4. confere que os arquivos já capturados estão originais ou exatamente como a toolkit os deixou;
+  5. captura e verifica os originais;
+  6. guarda o estado anterior de cada arquivo;
+  7. grava o journal;
+  8. aplica os arquivos com gravação atômica e confere cada um;
+  9. registra `applied.json` e apaga o journal.
+- Se a gravação falhar, desfaz para o estado anterior, que pode ser uma troca já aplicada, e não necessariamente o original.
+- Se o processo cair no meio, `recover()` na reabertura completa a aplicação (se todos os arquivos já estiverem gravados) ou desfaz, e remove os temporários que sobraram. Arquivos em estado inesperado exigem revisão (`force`).
+- `restore()` volta tudo ao original esperando os hashes de `applied.json`, limpa as posições ocupadas e mantém o log.
+- Pendente na interface: avisar se a pasta selecionada não parece ser a instalação usada pelo jogo (nenhum `.exe` dentro dela ou acima dela), porque nesse caso a verificação de processo não enxerga o jogo.
 
 **Restaurar**
 
