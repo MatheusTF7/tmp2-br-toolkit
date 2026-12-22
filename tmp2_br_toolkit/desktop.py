@@ -1,6 +1,8 @@
 """Windows desktop entry point for the local toolkit."""
 
 import base64
+import json
+import sqlite3
 from pathlib import Path
 from subprocess import SubprocessError
 
@@ -9,6 +11,7 @@ import webview
 from .appearance import load_appearance, save_appearance
 from .apply import ApplyError, GameRunningError, Installer
 from .audio_cache import AudioCache
+from .audio_format import AudioFormat
 from .backup import BackupError, DivergedError
 from .changeset import StaleError, build_changeset
 from .game_process import game_directories
@@ -21,13 +24,11 @@ from .inventory import (
 )
 from .local_question_reader import discover_installation
 from .narration import VOICE_FILTER, NarrationGenerator, introduction_script
-from .question_preview import (
-    BUNDLED_CATALOG,
-    build_preview,
-    catalog_example,
-    load_catalog,
-)
+from .question_preview import BUNDLED_CATALOG, build_preview, catalog_example
+from .store import LibraryStore
 from .voice_models import VoiceLibrary
+
+DEFAULT_LISTENING_FORMAT = AudioFormat("audio/ogg", 44100, 1)
 
 
 class InstallationApi:
@@ -35,7 +36,7 @@ class InstallationApi:
         self._window = None
         self._state_path = state_path if state_path is not None else default_state_path()
         self._source, self._inventory = load_state(self._state_path)
-        self._catalog = []
+        self._library = None
         self._discovery = None
         self._generated = None
         self._voices = VoiceLibrary(self._state_path.parent / "models")
@@ -168,29 +169,157 @@ class InstallationApi:
 
         return {**self._inventory, **self._persist()}
 
-    def choose_preview_catalog(self):
-        paths = self._window.create_file_dialog(
-            webview.FileDialog.OPEN, file_types=("Catálogo JSON (*.json)",)
-        )
-        if not paths:
-            return {"cancelled": True}
-        return self._open_preview_catalog(Path(paths[0]))
-
-    def use_bundled_catalog(self):
-        return self._open_preview_catalog(BUNDLED_CATALOG)
-
     def get_catalog_example(self):
         try:
             return {"example": catalog_example()}
         except (OSError, TypeError, ValueError) as error:
             return {"error": str(error)}
 
-    def _open_preview_catalog(self, path: Path):
+    # Library ---------------------------------------------------------------------------------
+
+    def _store(self) -> LibraryStore:
+        if self._library is None:
+            self._library = LibraryStore(self._state_path.parent / "library.sqlite")
+        return self._library
+
+    def _library_call(self, action):
         try:
-            self._catalog = load_catalog(path)
-        except (OSError, TypeError, ValueError) as error:
+            return action()
+        except (OSError, TypeError, ValueError, RuntimeError, sqlite3.Error) as error:
             return {"error": str(error)}
-        return {"questions": self._catalog, **self.get_preview_positions()}
+
+    def library_list(self, status=None, topic=None, search=None):
+        def listing():
+            store = self._store()
+            questions = store.list_questions(status=status or None, topic=topic or None, search=search or None)
+            return {"questions": questions, "counts": store.counts(), "topics": store.topics()}
+
+        return self._library_call(listing)
+
+    def _library_item(self, question_id):
+        store = self._store()
+        return {"question": store.get(question_id), "revisions": store.revisions(question_id)}
+
+    def library_get(self, question_id):
+        return self._library_call(lambda: self._library_item(question_id))
+
+    def library_save(self, question_id, content):
+        def save():
+            store = self._store()
+            item = store.update(question_id, content) if question_id else store.create(content)
+            return self._library_item(item["id"])
+
+        return self._library_call(save)
+
+    def library_duplicates(self, prompt, question_id=None):
+        def duplicates():
+            installed = self.get_preview_positions()["positions"] if self._inventory else []
+            return {"matches": self._store().duplicates(prompt, exclude_id=question_id or None, installed=installed)}
+
+        return self._library_call(duplicates)
+
+    def _change(self, question_id, method, *args):
+        def change():
+            getattr(self._store(), method)(question_id, *args)
+            return self._library_item(question_id)
+
+        return self._library_call(change)
+
+    def library_fact_check(self, question_id, checked):
+        return self._change(question_id, "set_fact_checked", bool(checked))
+
+    def library_approve(self, question_id):
+        return self._change(question_id, "approve")
+
+    def library_archive(self, question_id):
+        return self._change(question_id, "archive")
+
+    def library_reopen(self, question_id):
+        return self._change(question_id, "reopen")
+
+    def library_revert(self, question_id, number):
+        return self._change(question_id, "revert", int(number))
+
+    def _import_catalog(self, path: Path):
+        return self._library_call(lambda: {"report": self._store().import_catalog(path)})
+
+    def library_import(self):
+        paths = self._window.create_file_dialog(webview.FileDialog.OPEN, file_types=("Catálogo JSON (*.json)",))
+        if not paths:
+            return {"cancelled": True}
+        return self._import_catalog(Path(paths[0]))
+
+    def library_import_bundled(self):
+        return self._import_catalog(BUNDLED_CATALOG)
+
+    def library_export(self):
+        catalog = self._library_call(lambda: self._store().export_catalog())
+        if "error" in catalog:
+            return catalog
+        if not catalog["questions"]:
+            return {"error": "Nenhuma pergunta aprovada para exportar."}
+        path = self._window.create_file_dialog(
+            webview.FileDialog.SAVE, save_filename="catalogo-aprovado.json", file_types=("Catálogo JSON (*.json)",)
+        )
+        if not path:
+            return {"cancelled": True}
+        target = Path(path if isinstance(path, str) else path[0])
+        try:
+            target.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        except OSError as error:
+            return {"error": str(error)}
+        return {"exported": len(catalog["questions"]), "file": target.name}
+
+    def _listening_format(self) -> AudioFormat:
+        """Listen in the installation's format when known, so the same clip is reused on apply."""
+        if self._discovery is not None and self._discovery.slot_maps:
+            return next(iter(self._discovery.slot_maps.values())).narration.format
+        return DEFAULT_LISTENING_FORMAT
+
+    def library_generate_audio(self, question_id):
+        try:
+            question = self._store().as_catalog_question(question_id)
+            voice = self._voices.active_model()
+            generator = self._generator(voice)
+            target = self._listening_format()
+            scripts = {"narration": question["narrationScript"]}
+            if question.get("introductionScript"):
+                scripts["introduction"] = question["introductionScript"]
+            clips = {}
+            for role, script in scripts.items():
+                generator.synthesize(script, target)
+                path = self._audio_cache.path(script, voice.model.identity, target)
+                clips[role] = {"script": script, "url": path.as_uri()}
+        except (OSError, RuntimeError, ValueError, SubprocessError, sqlite3.Error) as error:
+            return {"error": str(error)}
+        return {"clips": clips, "voice": voice.model.label}
+
+    def library_record_listening(self, question_id, role, script):
+        def record():
+            store = self._store()
+            current = store.get(question_id)
+            expected = current["narrationScript"] if role == "narration" else current["introductionScript"]
+            if script != expected:
+                raise ValueError("A pergunta mudou depois de gerar o áudio. Gere e ouça de novo.")
+            store.record_listening(question_id, role, script, self._voices.active_model().model.identity)
+            return self._library_item(question_id)
+
+        return self._library_call(record)
+
+    def _approved_question(self, question_id):
+        try:
+            item = self._store().get(question_id)
+        except (ValueError, sqlite3.Error):
+            return None
+        return self._store().as_catalog_question(question_id) if item["status"] == "approved" else None
+
+    def get_shuffle_choices(self):
+        def choices():
+            approved = self._store().list_questions(status="approved")
+            questions = [self._store().as_catalog_question(item["id"]) for item in approved]
+            return {"questions": questions, **self.get_preview_positions()}
+
+        return self._library_call(choices)
 
     def get_preview_positions(self):
         if self._inventory is None:
@@ -209,11 +338,9 @@ class InstallationApi:
         self._generated = None
 
     def preview_question(self, position_id, question_id):
-        question = next((item for item in self._catalog if item["id"] == question_id), None)
+        question = self._approved_question(question_id)
         if question is None:
-            return {"error": "Importe um catálogo e selecione uma pergunta."}
-        if not position_id:
-            return {"replacement": question}
+            return {"error": "Selecione uma pergunta aprovada na Biblioteca."}
         if self._inventory is None:
             return {"error": "Leia a instalação para comparar com uma posição."}
 
@@ -298,9 +425,9 @@ class InstallationApi:
         generated = self._generated
         if not generated or generated["position"] != position_id or generated["question"] != question_id:
             return {"error": "Gere e ouça a narração desta pergunta nesta posição antes de aplicar."}
-        question = next((item for item in self._catalog if item["id"] == question_id), None)
+        question = self._approved_question(question_id)
         if question is None or self._inventory is None:
-            return {"error": "Carregue o catálogo e leia a instalação novamente."}
+            return {"error": "A pergunta precisa estar aprovada e a instalação precisa estar lida."}
 
         def apply():
             installer = self._installer()

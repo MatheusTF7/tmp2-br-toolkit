@@ -10,9 +10,6 @@ function navigate(page) {
     else button.removeAttribute('aria-current');
   }
   for (const screen of screens) screen.hidden = !screen.dataset.screen.split(' ').includes(page);
-  for (const header of document.querySelectorAll('[data-catalog-header]')) {
-    header.hidden = header.dataset.catalogHeader !== page;
-  }
   for (const audio of document.querySelectorAll('audio')) audio.pause();
   window.dispatchEvent(new CustomEvent('toolkit-pagechange', { detail: page }));
   window.scrollTo(0, 0);

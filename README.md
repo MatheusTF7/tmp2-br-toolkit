@@ -75,11 +75,20 @@ $executavelTeste
 
 O aplicativo usa o caminho selecionado para localizar a pasta e ler o inventário. O arquivo fictício serve apenas como referência de localização.
 
-### Ver o catálogo e testar a comparação
+### Revisar e aprovar perguntas na Biblioteca
 
-Em **Biblioteca**, clique em **Usar catálogo inicial** ou **Importar catálogo JSON**. Selecione uma pergunta e clique em **Ver pergunta** para conferir as alternativas, o gabarito e o roteiro. Esse fluxo está disponível mesmo sem uma instalação selecionada.
+A biblioteca fica salva em `%LOCALAPPDATA%\TMP2 BR Toolkit\library.sqlite` e funciona mesmo sem uma instalação selecionada.
 
-Para comparar com a instalação local do TMP2, selecione a pasta do jogo e leia o inventário. Em **Mix Shuffle**, carregue o catálogo inicial, selecione uma posição em PT-BR e clique em **Montar prévia**. A lista indica as posições com roteiro diferente do texto exibido e as que têm introdução. A prévia mostra os roteiros e reproduz os dois áudios quando disponíveis. Use **Atualizar inventário** após alterações na instalação para redescobrir os vínculos.
+1. Em **Biblioteca**, clique em **Nova pergunta** ou importe perguntas com **Importar catálogo inicial** ou **Importar catálogo JSON**. As perguntas novas entram como rascunho. Reimportar um arquivo transforma as perguntas alteradas em novas revisões.
+2. Abra uma pergunta na tabela para editar. O editor valida o enunciado, as alternativas, o gabarito e o roteiro enquanto você digita, e avisa sobre enunciados parecidos na biblioteca e no jogo. Cada gravação cria uma revisão, que pode ser restaurada depois.
+3. Em **Revisão e aprovação**, marque a revisão factual, clique em **Gerar narração para ouvir** e ouça até o fim. A escuta é registrada sozinha. Uma introdução própria também precisa ser ouvida.
+4. Clique em **Aprovar**. Editar uma pergunta aprovada a devolve a rascunho e zera a revisão factual. A escuta continua valendo enquanto a fala não mudar.
+
+Os áudios gerados ficam em cache por roteiro, voz e formato, e são reaproveitados na troca. **Exportar aprovadas** salva as perguntas aprovadas no mesmo formato JSON da importação.
+
+### Comparar com a instalação
+
+Selecione a pasta do jogo e leia o inventário. Em **Mix Shuffle**, escolha uma posição em PT-BR e uma pergunta aprovada e clique em **Montar prévia**. A lista indica as posições com roteiro diferente do texto exibido e as que têm introdução. A prévia mostra os roteiros e reproduz os dois áudios quando disponíveis. Use **Atualizar inventário** após alterações na instalação para redescobrir os vínculos.
 
 Na raiz do repositório, crie um exemplo com uma instalação fictícia e um catálogo próprio. A instalação tem quatro posições em PT-BR com nomes inventados. Duas delas têm roteiro diferente do texto exibido e duas têm introdução. Os áudios são tons de teste em Ogg Vorbis.
 
@@ -89,8 +98,8 @@ $exemplo = Join-Path $env:TEMP "tmp2-br-previa-$([guid]::NewGuid())"
 ```
 
 1. Na janela, selecione a subpasta `instalacao` do exemplo e clique em **Ler instalação**.
-2. Em **Mix Shuffle**, clique em **Usar catálogo inicial** para carregar cinco perguntas prontas. Para testar a importação manual, clique em **Importar catálogo JSON** e escolha `catalogo.json` na raiz do exemplo. A opção **Ver exemplo de JSON** mostra a estrutura aceita.
-3. Selecione a posição e a pergunta do catálogo e clique em **Montar prévia**. Confira o enunciado, as alternativas e o gabarito lado a lado. A narração e a introdução da posição são tons de teste. A nova pergunta aparece com o roteiro que será enviado ao TTS.
+2. Em **Biblioteca**, clique em **Importar catálogo JSON** e escolha `catalogo.json` na raiz do exemplo, ou use **Importar catálogo inicial**. A opção **Ver exemplo de JSON** mostra a estrutura aceita. Revise e aprove ao menos uma pergunta.
+3. Em **Mix Shuffle**, selecione a posição e a pergunta aprovada e clique em **Montar prévia**. Confira o enunciado, as alternativas e o gabarito lado a lado. A narração e a introdução da posição são tons de teste. A nova pergunta aparece com o roteiro que será enviado ao TTS.
 
 Os testes automatizados usam a mesma árvore, gerada por [synthetic_installation.py](tmp2_br_toolkit/synthetic_installation.py). Eles também a recriam com outros nomes de arquivos e campos para confirmar que o leitor não depende de nomes.
 
@@ -201,7 +210,7 @@ Os arquivos vetoriais da identidade visual estão em [assets/brand](assets/brand
 
 Usar o [mockup interativo V4.1](docs/mockups/tmp2-br-v4.1.html) desde a primeira janela como referência para o layout, a identidade visual e a navegação. Para explorá-lo, abra o arquivo HTML localmente no navegador. Ele funciona offline, sem servidor ou instalação.
 
-- O menu lateral fica fixo durante a rolagem e se compacta em janelas estreitas. **Mix Shuffle** disponibiliza a prévia de troca. **Fix Questions** e **Histórico** aparecem como fluxos em desenvolvimento.
+- O menu lateral fica fixo durante a rolagem e se compacta em janelas estreitas. **Biblioteca** reúne a revisão e a aprovação das perguntas. **Mix Shuffle** disponibiliza a prévia e a troca de teste. **Fix Questions** e **Histórico** aparecem como fluxos em desenvolvimento.
 - A aparência inicial usa **Pergaminho clássico** e **Listras planas**. Em **Aparência**, combine os três temas dos cartões com os dois fundos. As escolhas são aplicadas na hora e recuperadas ao reabrir a janela.
 
 O mockup é documentação de design. Os dados e modelos são fictícios, as ações são simuladas e recarregar a página reinicia a demonstração. As regras de validação, aplicação e restauração descritas neste README continuam valendo para a implementação.

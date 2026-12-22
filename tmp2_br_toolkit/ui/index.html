@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="style.css">
   <script src="shell.js" defer></script>
   <script src="installation.js" defer></script>
+  <script src="library.js" defer></script>
+  <script src="shuffle.js" defer></script>
   <script src="voice-models.js" defer></script>
   <script src="apply.js" defer></script>
 </head>
@@ -19,8 +21,8 @@
     </div>
     <nav class="menu" aria-label="Menu principal">
       <button id="installation-tab" data-page="installation" aria-controls="installation-page" aria-current="page" type="button"><span aria-hidden="true">⌂</span>Instalação</button>
-      <button id="shuffle-tab" data-page="shuffle" aria-controls="catalogue-page" type="button"><span aria-hidden="true">⤨</span>Mix Shuffle</button>
-      <button id="library-tab" data-page="library" aria-controls="catalogue-page" type="button"><span aria-hidden="true">▤</span>Biblioteca</button>
+      <button id="library-tab" data-page="library" aria-controls="library-page" type="button"><span aria-hidden="true">▤</span>Biblioteca</button>
+      <button id="shuffle-tab" data-page="shuffle" aria-controls="shuffle-page" type="button"><span aria-hidden="true">⤨</span>Mix Shuffle</button>
       <button type="button" disabled title="Revisão de perguntas em desenvolvimento"><span aria-hidden="true">✎</span>Fix Questions</button>
       <button type="button" disabled title="Histórico de trocas em desenvolvimento"><span aria-hidden="true">◷</span>Histórico</button>
       <button id="models-tab" data-page="models" aria-controls="models-page" type="button"><span aria-hidden="true">⬡</span>Modelos</button>
@@ -88,37 +90,139 @@
       <p id="changes-status" role="status" aria-live="polite"></p>
     </section>
     </div>
-    <div id="catalogue-page" class="page" data-screen="library shuffle" hidden>
-    <header class="page-header" data-catalog-header="library">
-      <h1 tabindex="-1">Biblioteca</h1>
-      <p>Abra o catálogo inicial ou importe suas próprias perguntas em JSON.</p>
-    </header>
-    <header class="page-header" data-catalog-header="shuffle" hidden>
-      <h1 tabindex="-1">Prévia de troca</h1>
-      <p>Compare enunciados, gabaritos e áudios de uma posição da instalação.</p>
+    <div id="library-page" class="page" data-screen="library" hidden>
+      <header class="page-header">
+        <h1 tabindex="-1">Biblioteca</h1>
+        <p>Crie, revise e aprove as perguntas que podem entrar no jogo. Só as aprovadas aparecem no Mix Shuffle.</p>
+      </header>
+      <section class="card" aria-labelledby="library-title">
+        <h2 id="library-title">Perguntas</h2>
+        <div class="actions">
+          <button id="library-new" class="primary" type="button" disabled>Nova pergunta</button>
+          <button id="library-import" type="button" disabled>Importar catálogo JSON</button>
+          <button id="library-import-bundled" type="button" disabled>Importar catálogo inicial</button>
+          <button id="library-export" type="button" disabled>Exportar aprovadas</button>
+        </div>
+        <details id="catalog-format">
+          <summary>Ver exemplo de JSON</summary>
+          <p>Use um ID único por pergunta e por alternativa dentro da pergunta. O campo <code>correctOptionId</code> aponta para a alternativa correta. O campo <code>narrationScript</code> contém o roteiro da pergunta. <code>introductionScript</code>, <code>topic</code>, <code>difficulty</code> e <code>notes</code> são opcionais. Reimportar um arquivo atualiza as perguntas com o mesmo ID como novas revisões.</p>
+          <pre id="catalog-example" class="path"></pre>
+        </details>
+        <p id="library-status" role="status" aria-live="polite"></p>
+        <div class="filters">
+          <label>Status
+            <select id="library-filter-status">
+              <option value="">Todas</option>
+              <option value="draft">Rascunhos</option>
+              <option value="approved">Aprovadas</option>
+              <option value="archived">Arquivadas</option>
+            </select>
+          </label>
+          <label>Tema <select id="library-filter-topic"><option value="">Todos</option></select></label>
+          <label>Busca <input id="library-filter-search" type="search" placeholder="Enunciado, roteiro ou ID" autocomplete="off"></label>
+        </div>
+        <p id="library-empty" hidden></p>
+        <div class="table-wrap">
+          <table id="library-table" hidden>
+            <thead>
+              <tr><th scope="col">Enunciado</th><th scope="col">Tema</th><th scope="col">Status</th><th scope="col">Pendências</th></tr>
+            </thead>
+            <tbody id="library-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="editor" class="card" aria-labelledby="editor-title" hidden>
+        <div class="editor-head">
+          <h2 id="editor-title" tabindex="-1">Nova pergunta</h2>
+          <span id="editor-badge" class="badge" hidden></span>
+        </div>
+        <form id="editor-form" novalidate>
+          <label class="field">Enunciado exibido <textarea id="edit-prompt" rows="2"></textarea></label>
+          <fieldset class="field options-field">
+            <legend>Alternativas · marque a correta</legend>
+            <ol id="edit-options"></ol>
+            <div class="actions tight">
+              <button id="add-option" type="button">Adicionar alternativa</button>
+            </div>
+          </fieldset>
+          <label class="field">Roteiro da narração <textarea id="edit-narration" rows="2"></textarea></label>
+          <div class="actions tight">
+            <button id="copy-prompt" type="button">Usar o enunciado como roteiro</button>
+          </div>
+          <label class="field">Introdução própria (opcional) <textarea id="edit-introduction" rows="2"></textarea></label>
+          <div class="field-row">
+            <label class="field">Tema <input id="edit-topic" list="topic-list" autocomplete="off"><datalist id="topic-list"></datalist></label>
+            <label class="field">Dificuldade
+              <select id="edit-difficulty">
+                <option value="">Não definida</option>
+                <option value="facil">Fácil</option>
+                <option value="media">Média</option>
+                <option value="dificil">Difícil</option>
+              </select>
+            </label>
+          </div>
+          <label class="field">Notas da revisão (fontes, observações) <textarea id="edit-notes" rows="2"></textarea></label>
+          <ul id="editor-problems" class="notice" hidden></ul>
+          <div id="duplicates" class="notice" hidden>
+            <p>Enunciados parecidos:</p>
+            <ul id="duplicate-list"></ul>
+          </div>
+          <div class="actions">
+            <button id="editor-save" class="primary" type="submit" disabled>Salvar</button>
+            <button id="editor-discard" type="button">Descartar alterações</button>
+          </div>
+          <p id="editor-status" role="status" aria-live="polite"></p>
+        </form>
+        <section id="approval" aria-labelledby="approval-title" hidden>
+          <h3 id="approval-title">Revisão e aprovação</h3>
+          <p id="approval-dirty" class="notice" hidden>Salve ou descarte as alterações antes de revisar e aprovar.</p>
+          <label class="check"><input id="fact-check" type="checkbox"> Conferi os fatos, o gabarito e a clareza desta versão.</label>
+          <div class="actions">
+            <button id="generate-audio" type="button">Gerar áudio para ouvir</button>
+          </div>
+          <p id="audio-status" role="status" aria-live="polite"></p>
+          <div id="listen-narration" class="listen" hidden>
+            <h4>Narração <span id="narration-listened" class="listened"></span></h4>
+            <p id="listen-narration-script"></p>
+            <audio id="listen-narration-audio" controls aria-label="Ouvir narração" preload="auto"></audio>
+          </div>
+          <div id="listen-introduction" class="listen" hidden>
+            <h4>Introdução <span id="introduction-listened" class="listened"></span></h4>
+            <p id="listen-introduction-script"></p>
+            <audio id="listen-introduction-audio" controls aria-label="Ouvir introdução" preload="auto"></audio>
+          </div>
+          <ul id="blockers"></ul>
+          <div class="actions">
+            <button id="approve" class="primary" type="button" disabled>Aprovar</button>
+            <button id="archive" type="button">Arquivar</button>
+            <button id="reopen" type="button" hidden>Voltar para rascunho</button>
+          </div>
+          <p id="approval-status" role="status" aria-live="polite"></p>
+        </section>
+        <details id="revisions" hidden>
+          <summary id="revisions-summary">Revisões</summary>
+          <ol id="revision-list"></ol>
+        </details>
+      </section>
+    </div>
+    <div id="shuffle-page" class="page" data-screen="shuffle" hidden>
+    <header class="page-header">
+      <h1 tabindex="-1">Mix Shuffle</h1>
+      <p>Compare uma pergunta aprovada da Biblioteca com uma posição da instalação e faça uma troca de teste.</p>
     </header>
     <section id="preview" class="card" aria-labelledby="preview-title">
-      <h2 id="preview-title">Catálogo de perguntas</h2>
-      <div class="actions">
-        <button id="use-bundled" type="button" disabled>Usar catálogo inicial</button>
-        <button id="choose-catalog" type="button" disabled>Importar catálogo JSON</button>
-      </div>
-      <details id="catalog-format">
-        <summary>Ver exemplo de JSON</summary>
-        <p>Use um ID único por pergunta e por alternativa dentro da pergunta. O campo <code>correctOptionId</code> aponta para a alternativa correta. O campo <code>narrationScript</code> contém o roteiro da pergunta. <code>introductionScript</code> é opcional e usado nas posições que pedem uma introdução.</p>
-        <pre id="catalog-example" class="path"></pre>
-      </details>
+      <h2 id="preview-title">Prévia de troca</h2>
       <p id="preview-status" role="status" aria-live="polite"></p>
       <details id="blocked-positions" hidden>
         <summary>Posições bloqueadas</summary>
         <ul id="blocked-list"></ul>
       </details>
       <div id="preview-choices" hidden>
-        <label id="position-field" hidden>Posição de origem <select id="preview-position"></select></label>
-        <label>Pergunta do catálogo <select id="preview-question"></select></label>
+        <label>Posição da instalação <select id="preview-position"></select></label>
+        <label>Pergunta aprovada <select id="preview-question"></select></label>
         <div class="actions">
-          <button id="build-preview" class="primary" type="button" disabled>Ver pergunta</button>
-          <button id="compare-question" data-go="shuffle" type="button" hidden>Comparar com instalação</button>
+          <button id="build-preview" class="primary" type="button" disabled>Montar prévia</button>
         </div>
       </div>
       <div id="comparison" hidden>
@@ -138,7 +242,7 @@
           </div>
         </section>
         <section>
-          <h3>Pergunta do catálogo</h3>
+          <h3>Pergunta aprovada</h3>
           <p id="replacement-prompt"></p>
           <ol id="replacement-options"></ol>
           <h4>Roteiro da narração</h4>

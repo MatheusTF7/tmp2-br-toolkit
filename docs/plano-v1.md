@@ -150,12 +150,20 @@ Tudo isso com histórico, recuperação após falha e um executável distribuív
 - A API desktop carrega cada voz uma vez por sessão e consulta o cache antes de sintetizar. Na máquina local: cerca de 0,8 s para carregar a voz, 0,2 s por síntese e 6 ms quando o clipe vem do cache.
 - Pendente: a interface receber a URL local em vez de base64.
 
-**Biblioteca na interface**
+**Biblioteca na interface** (concluído)
 
-- Tabela com filtros (status, tema, nº de alternativas, aplicações).
-- Editor com validação ao vivo.
-- Detecção de duplicatas contra a biblioteca e contra as posições instaladas.
-- Importar e exportar JSON. Avaliar um `schemaVersion 2` com `difficulty`, `source` e `notes`, mantendo a leitura da v1.
+- Tela própria, separada do Mix Shuffle. Tabela com filtros por status (com contagens), tema e busca.
+- Editor com validação ao vivo (enunciado, alternativas, gabarito, repetições, roteiro) e aviso de enunciados parecidos na biblioteca e nas posições instaladas.
+- Painel de revisão e aprovação com a lista do que falta. A escuta é registrada quando o player toca até o fim, e o áudio vem do cache por URL local (`file://`).
+- Lista de revisões com "Restaurar esta versão". Importar catálogo JSON ou o inicial, e exportar as aprovadas.
+- O Mix Shuffle passou a usar só as perguntas aprovadas, identificadas pelo UUID da biblioteca. O catálogo carregado na hora saiu da interface.
+- A interface foi dividida em `installation.js`, `library.js` e `shuffle.js`. Os scripts novos ficam em escopo próprio para evitar colisões de nomes.
+- Coberto por testes da API e por um teste de ponta a ponta numa janela real: criar, validar, aprovar, editar, importar e filtrar na Biblioteca, depois aplicar e restaurar pelo Mix Shuffle. A janela precisa estar visível, porque o WebView2 não carrega mídia numa janela oculta.
+
+**Pendente na v0.4**
+
+- Jobs em segundo plano com progresso e cancelamento, necessários para gerar áudios em lote. Hoje cada síntese leva cerca de 0,2 s e roda dentro da chamada.
+- A prévia do Mix Shuffle ainda recebe os áudios em base64. Pode passar a usar a URL do cache, como a Biblioteca.
 
 ## v0.5: Fix Questions (Fase 2)
 

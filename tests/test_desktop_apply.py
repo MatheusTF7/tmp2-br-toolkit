@@ -22,8 +22,16 @@ class DesktopApplyTests(unittest.TestCase):
         self.api = InstallationApi(workspace / "app" / "installation.json")
         self.api._source = {"root": str(self.tree.root), "executable": None}
         self.api._inventory = inventory_folder(self.tree.root)
-        self.assertNotIn("error", self.api.use_bundled_catalog())
-        self.question = self.api._catalog[0]
+        self.assertNotIn("error", self.api.library_import_bundled())
+        store = self.api._store()
+        self.addCleanup(store.close)
+        item = store.list_questions(search="Ceará")[0]
+        store.set_fact_checked(item["id"], True)
+        store.record_listening(item["id"], "narration", item["narrationScript"], "voz:1")
+        if item["introductionScript"]:
+            store.record_listening(item["id"], "introduction", item["introductionScript"], "voz:1")
+        store.approve(item["id"])
+        self.question = store.as_catalog_question(item["id"])
         self.running = []
         real = InstallationApi._installer
 
@@ -112,6 +120,18 @@ class DesktopApplyTests(unittest.TestCase):
 
         self.assertNotIn("error", self.api.restore_originals(True))
         self.assertEqual(self.snapshot(), self.pristine)
+
+    def test_only_approved_questions_can_be_previewed_or_applied(self):
+        self.api._store().reopen(self.question["id"])
+        self.generate()
+        self.assertIn("aprovada", self.api.preview_question("cometa", self.question["id"])["error"])
+        self.assertIn("aprovada", self.api.apply_preview("cometa", self.question["id"])["error"])
+        self.assertEqual(self.api.get_shuffle_choices()["questions"], [])
+
+    def test_shuffle_offers_approved_questions_with_their_stable_id(self):
+        choices = self.api.get_shuffle_choices()
+        self.assertEqual([question["id"] for question in choices["questions"]], [self.question["id"]])
+        self.assertEqual(len(choices["positions"]), 4)
 
     def test_nothing_to_recover_is_a_no_op(self):
         self.assertEqual(self.api.recover_installation()["result"], {"result": "nothing"})
