@@ -16,6 +16,7 @@ from tmp2_br_toolkit.synthetic_installation import (
     DEFAULT_SLOTS,
     Layout,
     SyntheticSlot,
+    vorbis_stub,
     write_installation,
 )
 
@@ -180,21 +181,61 @@ class LocalQuestionReaderTests(unittest.TestCase):
         self.assertEqual(self.ids(discovery), ["brisa", "duna", "aurora"])
         self.assertIn("introdução", self.reason(discovery, "cometa"))
 
-    def test_skips_visually_identical_options_even_with_a_single_correct_one(self):
+    def position(self, discovery, position_id):
+        return next(item for item in discovery["positions"] if item["id"] == position_id)
+
+    def codes(self, position):
+        return {item["code"]: item for item in position["issues"]}
+
+    def test_reports_visually_identical_options_instead_of_blocking(self):
         data = self.tree.read_catalog()
         layout = self.tree.layout
-        data[layout.rows_key][0][layout.options_key][0][layout.option_text_key] = "  oito "
+        options = data[layout.rows_key][0][layout.options_key]
+        options[0][layout.option_text_key] = "  " + options[1][layout.option_text_key].upper() + " "
         self.tree.write_catalog(data)
         discovery = self.discover()
-        self.assertNotIn("aurora", self.ids(discovery))
-        self.assertIn("repetidas", self.reason(discovery, "aurora"))
+        issue = self.codes(self.position(discovery, "aurora"))["duplicate_options"]
+        self.assertEqual((issue["severity"], issue["options"]), ("error", [0, 1]))
+        self.assertNotIn("aurora", {item["position"] for item in discovery["blocked"]})
 
-    def test_blocks_multiple_correct_options(self):
+    def test_reports_wrong_answer_key_and_blank_option(self):
         data = self.tree.read_catalog()
         layout = self.tree.layout
         data[layout.rows_key][1][layout.options_key][0][layout.option_flag_key] = True
+        for option in data[layout.rows_key][3][layout.options_key]:
+            option[layout.option_flag_key] = False
+        data[layout.rows_key][3][layout.options_key][2][layout.option_text_key] = ""
         self.tree.write_catalog(data)
-        self.assertIn("Gabarito", self.reason(self.discover(), "brisa"))
+        discovery = self.discover()
+
+        brisa = self.position(discovery, "brisa")
+        self.assertIsNone(brisa["correctIndex"])
+        self.assertEqual(sum(brisa["correctFlags"]), 2)
+        self.assertIn("multiple_correct", self.codes(brisa))
+        duna = self.codes(self.position(discovery, "duna"))
+        self.assertEqual(duna["empty_option"]["options"], [2])
+        self.assertIn("no_correct", duna)
+
+    def test_divergent_script_is_only_information(self):
+        discovery = self.discover()
+        self.assertEqual(self.codes(self.position(discovery, "brisa"))["script_differs"]["severity"], "info")
+        self.assertEqual(self.position(discovery, "aurora")["issues"], [])
+
+    def test_reports_audio_in_a_different_format(self):
+        self.tree.narration_audio("duna").write_bytes(vorbis_stub(sample_rate=44100))
+        discovery = self.discover()
+        self.assertIn("audio_format", self.codes(self.position(discovery, "duna")))
+        self.assertNotIn("audio_format", self.codes(self.position(discovery, "aurora")))
+
+    def test_catalog_needs_at_least_one_sound_question(self):
+        data = self.tree.read_catalog()
+        layout = self.tree.layout
+        for row in data[layout.rows_key]:
+            row[layout.options_key][0][layout.option_flag_key] = not row[layout.options_key][0][layout.option_flag_key]
+            for option in row[layout.options_key]:
+                option[layout.option_flag_key] = True
+        self.tree.write_catalog(data)
+        self.assertEqual(self.discover()["positions"], [])
 
     def test_blocks_options_with_inconsistent_fields(self):
         data = self.tree.read_catalog()

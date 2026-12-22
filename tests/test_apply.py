@@ -164,7 +164,7 @@ class ApplyTests(unittest.TestCase):
         leftover.write_bytes(b"resto")
 
         reopened = self.installer()
-        self.assertEqual(reopened.pending_journal()["slot"], "cometa")
+        self.assertEqual(reopened.pending_journal()["slots"], {"cometa": "ciencia-042"})
         with self.assertRaisesRegex(ApplyError, "interrompida"):
             reopened.apply(changeset)
         with self.assertRaisesRegex(ApplyError, "interrompida"):

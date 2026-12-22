@@ -6,7 +6,7 @@ Plano de retomada de 21/12/2026 · Nome do repositório `tmp2-br-toolkit`
 
 Criar uma ferramenta local para revisar e renovar as perguntas de Trivia Murder Party 2 em português brasileiro. O jogador escolhe uma lista e o tamanho do lote. O programa sorteia perguntas aprovadas, mostra o que vai mudar e, mediante confirmação, substitui apenas posições compatíveis. O catálogo do programa pode crescer sem aumentar o número de posições do jogo.
 
-**Estado atual** — Fase 1, prova controlada. A janela desktop lê e salva o inventário local e mostra as posições do TMP2 em PT-BR com vínculos reconhecidos entre catálogo, pergunta, gabarito e áudio. A prévia gera a narração e a introdução localmente e, com confirmação explícita, aplica a troca de uma pergunta e restaura os originais. O plano até a v1 está em [docs/plano-v1.md](docs/plano-v1.md).
+**Estado atual** — Fase 1, prova controlada. A janela desktop lê e salva o inventário local e mostra as posições do TMP2 em PT-BR com vínculos reconhecidos entre catálogo, pergunta, gabarito e áudio. A prévia gera a narração e a introdução localmente e, com confirmação explícita, aplica a troca de uma pergunta e restaura os originais. O Fix Questions encontra problemas nas perguntas originais e aplica correções aprovadas em várias posições de uma vez. O plano até a v1 está em [docs/plano-v1.md](docs/plano-v1.md).
 
 ## Executar no Windows
 
@@ -47,6 +47,14 @@ Se a posição tiver introdução, a prévia gera e oferece os dois áudios sepa
 2. Clique em **Aplicar troca de teste**, feche o jogo, marque **O jogo está fechado** e clique em **Confirmar e aplicar**. A troca usa exatamente os áudios ouvidos na prévia.
 3. Antes de gravar, o aplicativo confere se o jogo está aberto e se os arquivos mudaram desde a leitura. Os originais ficam guardados em `%LOCALAPPDATA%\TMP2 BR Toolkit\backups`. Se a gravação falhar, os arquivos voltam ao estado anterior.
 4. Em **Instalação**, o cartão **Trocas na instalação** lista as posições alteradas. **Restaurar originais** devolve os arquivos e confere cada um byte a byte. O menu lateral indica se o jogo está original ou com trocas aplicadas.
+
+### Corrigir perguntas do jogo (Fix Questions)
+
+1. Com a instalação lida, abra **Fix Questions**. A lista mostra as posições com alternativas repetidas ou vazias, gabarito ausente ou duplicado e áudio em formato diferente da maioria. **Só informação** mostra as posições cujo roteiro falado difere do enunciado, o que pode ser intencional.
+2. Abra uma posição. O original fica ao lado da correção, com os campos problemáticos destacados. Corrija e clique em **Salvar correção**. A correção fica na biblioteca, com revisões, mas não entra no Mix Shuffle.
+3. Marque a revisão factual e clique em **Aprovar correção**. Se o roteiro continuar igual ao original, a correção mantém a narração gravada do jogo e não precisa de escuta. Se o roteiro mudar, gere a narração e ouça até o fim antes de aprovar.
+4. **Aplicar correções aprovadas** grava todas de uma vez, com a mesma confirmação e o mesmo registro de recuperação da troca de teste.
+5. **Desfazer correção no jogo** devolve só aquela posição ao original e mantém as outras alterações. A correção continua salva e pode ser aplicada de novo. Se outra pergunta ocupar a posição, a correção continua disponível para quando a pergunta original voltar.
 
 Se o aplicativo fechar no meio de uma troca, ele oferece **Recuperar** na próxima abertura. Se algum arquivo mudou fora do aplicativo, por exemplo numa atualização do jogo, a operação para e lista os arquivos para revisão. Para a prova, selecione a pasta usada pela Steam: numa cópia sem o executável, a troca não aparece no jogo, e o aplicativo avisa disso.
 
@@ -210,7 +218,7 @@ Os arquivos vetoriais da identidade visual estão em [assets/brand](assets/brand
 
 Usar o [mockup interativo V4.1](docs/mockups/tmp2-br-v4.1.html) desde a primeira janela como referência para o layout, a identidade visual e a navegação. Para explorá-lo, abra o arquivo HTML localmente no navegador. Ele funciona offline, sem servidor ou instalação.
 
-- O menu lateral fica fixo durante a rolagem e se compacta em janelas estreitas. **Biblioteca** reúne a revisão e a aprovação das perguntas. **Mix Shuffle** disponibiliza a prévia e a troca de teste. **Fix Questions** e **Histórico** aparecem como fluxos em desenvolvimento.
+- O menu lateral fica fixo durante a rolagem e se compacta em janelas estreitas. **Biblioteca** reúne a revisão e a aprovação das perguntas. **Mix Shuffle** disponibiliza a prévia e a troca de teste. **Fix Questions** corrige as perguntas originais. **Histórico** aparece como fluxo em desenvolvimento.
 - A aparência inicial usa **Pergaminho clássico** e **Listras planas**. Em **Aparência**, combine os três temas dos cartões com os dois fundos. As escolhas são aplicadas na hora e recuperadas ao reabrir a janela.
 
 O mockup é documentação de design. Os dados e modelos são fictícios, as ações são simuladas e recarregar a página reinicia a demonstração. As regras de validação, aplicação e restauração descritas neste README continuam valendo para a implementação.

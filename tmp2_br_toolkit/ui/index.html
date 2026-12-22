@@ -10,6 +10,7 @@
   <script src="installation.js" defer></script>
   <script src="library.js" defer></script>
   <script src="shuffle.js" defer></script>
+  <script src="fixes.js" defer></script>
   <script src="voice-models.js" defer></script>
   <script src="apply.js" defer></script>
 </head>
@@ -23,7 +24,7 @@
       <button id="installation-tab" data-page="installation" aria-controls="installation-page" aria-current="page" type="button"><span aria-hidden="true">⌂</span>Instalação</button>
       <button id="library-tab" data-page="library" aria-controls="library-page" type="button"><span aria-hidden="true">▤</span>Biblioteca</button>
       <button id="shuffle-tab" data-page="shuffle" aria-controls="shuffle-page" type="button"><span aria-hidden="true">⤨</span>Mix Shuffle</button>
-      <button type="button" disabled title="Revisão de perguntas em desenvolvimento"><span aria-hidden="true">✎</span>Fix Questions</button>
+      <button id="fixes-tab" data-page="fixes" aria-controls="fixes-page" type="button"><span aria-hidden="true">✎</span>Fix Questions</button>
       <button type="button" disabled title="Histórico de trocas em desenvolvimento"><span aria-hidden="true">◷</span>Histórico</button>
       <button id="models-tab" data-page="models" aria-controls="models-page" type="button"><span aria-hidden="true">⬡</span>Modelos</button>
       <button id="appearance-tab" data-page="appearance" aria-controls="appearance-page" type="button"><span aria-hidden="true">◐</span>Aparência</button>
@@ -277,6 +278,123 @@
       </div>
       <p id="apply-status" role="status" aria-live="polite"></p>
     </section>
+    </div>
+    <div id="fixes-page" class="page" data-screen="fixes" hidden>
+      <header class="page-header">
+        <h1 tabindex="-1">Fix Questions</h1>
+        <p>Encontre problemas nas perguntas originais do jogo, corrija e aplique só as correções. O original continua guardado e pode voltar a qualquer momento.</p>
+      </header>
+      <section class="card" aria-labelledby="fix-list-title">
+        <h2 id="fix-list-title">Posições com problemas</h2>
+        <p id="fix-summary" role="status" aria-live="polite">Leia a instalação para procurar problemas.</p>
+        <div class="filters fix-filters">
+          <label>Mostrar
+            <select id="fix-filter">
+              <option value="problems">Com erro ou aviso</option>
+              <option value="corrections">Com correção</option>
+              <option value="info">Só informação</option>
+              <option value="all">Todas as listadas</option>
+            </select>
+          </label>
+        </div>
+        <div class="actions">
+          <button id="fix-apply-start" class="primary" type="button" disabled>Aplicar correções aprovadas</button>
+          <button id="fix-refresh" type="button" disabled>Analisar de novo</button>
+        </div>
+        <div id="fix-confirm" class="confirm" hidden>
+          <p id="fix-confirm-text"></p>
+          <p id="fix-copy-warning" class="notice" hidden>Esta pasta não contém o executável do jogo. Se for uma cópia, a correção não aparece no jogo.</p>
+          <label class="check"><input id="fix-closed" type="checkbox"> O jogo está fechado.</label>
+          <div class="actions">
+            <button id="fix-confirm-button" class="primary" type="button" disabled>Confirmar</button>
+            <button id="fix-cancel" type="button">Cancelar</button>
+          </div>
+        </div>
+        <p id="fix-status" role="status" aria-live="polite"></p>
+        <p id="fix-empty" hidden></p>
+        <div class="table-wrap">
+          <table id="fix-table" class="data-table" hidden>
+            <thead>
+              <tr><th scope="col">Posição</th><th scope="col">Enunciado original</th><th scope="col">Problemas</th><th scope="col">Correção</th><th scope="col">No jogo</th></tr>
+            </thead>
+            <tbody id="fix-rows"></tbody>
+          </table>
+        </div>
+        <div id="fix-stale" class="notice" hidden>
+          <p>Correções cujo original mudou na instalação (atualização do jogo?). Elas não são aplicadas:</p>
+          <ul id="fix-stale-list"></ul>
+        </div>
+      </section>
+
+      <section id="fix-editor" class="card" aria-labelledby="fix-title" hidden>
+        <div class="editor-head">
+          <h2 id="fix-title" tabindex="-1">Posição</h2>
+          <span id="fix-badge" class="badge" hidden></span>
+          <span id="fix-installed" class="badge" hidden></span>
+        </div>
+        <div class="fix-compare">
+          <section aria-labelledby="fix-original-title">
+            <h3 id="fix-original-title">Original no jogo</h3>
+            <ul id="fix-issues" class="notice"></ul>
+            <p class="label">Enunciado</p>
+            <p id="fix-original-prompt"></p>
+            <p class="label">Alternativas</p>
+            <ol id="fix-original-options" class="fix-options"></ol>
+            <p class="label">Roteiro da narração</p>
+            <p id="fix-original-script"></p>
+            <div id="fix-original-intro-block" hidden>
+              <p class="label">Introdução</p>
+              <p id="fix-original-intro"></p>
+            </div>
+          </section>
+          <form id="fix-form" novalidate aria-labelledby="fix-form-title">
+            <h3 id="fix-form-title">Correção</h3>
+            <label class="field">Enunciado exibido <textarea id="fix-prompt" rows="2"></textarea></label>
+            <fieldset class="field options-field">
+              <legend>Alternativas · marque a correta</legend>
+              <ol id="fix-options"></ol>
+            </fieldset>
+            <label class="field">Roteiro da narração <textarea id="fix-script" rows="2"></textarea></label>
+            <div class="actions tight">
+              <button id="fix-copy-prompt" type="button">Usar o enunciado como roteiro</button>
+              <button id="fix-keep-script" type="button">Voltar ao roteiro original</button>
+            </div>
+            <p id="fix-audio-note" class="hint"></p>
+            <label class="field">Notas da correção (fontes, motivo) <textarea id="fix-notes" rows="2"></textarea></label>
+            <ul id="fix-problems" class="notice" hidden></ul>
+            <div class="actions">
+              <button id="fix-save" class="primary" type="submit" disabled>Salvar correção</button>
+              <button id="fix-discard" type="button">Descartar alterações</button>
+            </div>
+            <p id="fix-form-status" role="status" aria-live="polite"></p>
+          </form>
+        </div>
+        <section id="fix-approval" aria-labelledby="fix-approval-title" hidden>
+          <h3 id="fix-approval-title">Revisão e aprovação</h3>
+          <p id="fix-approval-dirty" class="notice" hidden>Salve ou descarte as alterações antes de revisar e aprovar.</p>
+          <label class="check"><input id="fix-fact-check" type="checkbox"> Conferi os fatos, o gabarito e a clareza desta correção.</label>
+          <div class="actions">
+            <button id="fix-generate-audio" type="button" hidden>Gerar narração para ouvir</button>
+          </div>
+          <p id="fix-audio-status" role="status" aria-live="polite"></p>
+          <div id="fix-listen" class="listen" hidden>
+            <h4>Narração corrigida <span id="fix-listened" class="listened"></span></h4>
+            <p id="fix-listen-script"></p>
+            <audio id="fix-listen-audio" controls aria-label="Ouvir narração corrigida" preload="auto"></audio>
+          </div>
+          <ul id="fix-blockers"></ul>
+          <div class="actions">
+            <button id="fix-approve" class="primary" type="button" disabled>Aprovar correção</button>
+            <button id="fix-reopen" type="button" hidden>Retirar aprovação</button>
+            <button id="fix-undo" type="button" hidden>Devolver o original ao jogo</button>
+          </div>
+          <p id="fix-approval-status" role="status" aria-live="polite"></p>
+        </section>
+        <details id="fix-revisions" hidden>
+          <summary id="fix-revisions-summary">Revisões</summary>
+          <ol id="fix-revision-list" class="revision-list"></ol>
+        </details>
+      </section>
     </div>
     <div id="models-page" class="page" data-screen="models" hidden>
       <header class="page-header">

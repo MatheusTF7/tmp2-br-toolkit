@@ -6,6 +6,7 @@ and to know which state a later restore should expect.
 """
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -43,8 +44,10 @@ class FileChange:
 
 @dataclass(frozen=True)
 class ChangeSet:
-    slot_id: str
-    question_id: str
+    """File changes for one or more positions. ``slots`` maps each position to the question it
+    receives, or to ``None`` when the position goes back to its original content."""
+
+    slots: dict[str, str | None]
     changes: tuple[FileChange, ...]
 
     @property
@@ -56,6 +59,15 @@ class ChangeSet:
     def applied(self) -> dict[str, str]:
         """The hash each file will have once applied: what a restore should expect."""
         return {change.path: change.sha256 for change in self.changes}
+
+
+@dataclass(frozen=True)
+class Placement:
+    """One position, the question it receives and the audio for it (see ``audio_targets``)."""
+
+    slot: SlotMap
+    question: dict
+    audio: dict[str, bytes]
 
 
 def _text(value, label: str) -> str:
@@ -90,57 +102,142 @@ def _checked_audio(name: str, data: bytes | None, track: TrackMap) -> bytes:
     return data
 
 
-def build_changeset(root: Path, slot: SlotMap, question: dict, audio: dict[str, bytes]) -> ChangeSet:
-    """Prepare the catalog, index and audio bytes that replace ``slot`` with ``question``."""
-    files = {ref.path for ref in slot.files}
-    current = {ref.path: listed_file(root, files, ref.path).read_bytes() for ref in slot.files}
-    stale = sorted(ref.path for ref in slot.files if sha256(current[ref.path]) != ref.sha256)
+def _current_files(root: Path, slots: list[SlotMap]) -> dict[str, bytes]:
+    refs = {ref.path: ref for slot in slots for ref in slot.files}
+    mixed = sorted({ref.path for slot in slots for ref in slot.files if ref != refs[ref.path]})
+    if mixed:
+        raise StaleError(mixed)
+    current = {path: listed_file(root, set(refs), path).read_bytes() for path in refs}
+    stale = sorted(path for path, ref in refs.items() if sha256(current[path]) != ref.sha256)
     if stale:
         raise StaleError(stale)
+    return current
 
-    row = _follow(json.loads(current[slot.catalog.path].decode("utf-8-sig")), slot.row)
-    prompt = _text(question.get("prompt"), "Enunciado")
-    options = [_text(option, "Alternativa") for option in question.get("options") or []]
-    correct = question.get("correctIndex")
-    if len(options) != len(row[slot.options_key]):
-        raise ValueError("A pergunta tem um número de alternativas diferente da posição.")
-    if len({normalized_text(option) for option in options}) != len(options):
-        raise ValueError("A pergunta tem alternativas visualmente repetidas.")
-    if type(correct) is not int or not 0 <= correct < len(options):
-        raise ValueError("Gabarito inválido.")
 
-    scripts = {name: script for name, (script, _) in audio_targets(slot, question).items()}
-    extra = set(audio) - set(scripts)
-    if extra:
-        raise ValueError(f"Áudio sem lugar nesta posição: {', '.join(sorted(extra))}.")
-    tracks = {"narration": slot.narration, "introduction": slot.introduction}
-    clips = {name: _checked_audio(name, audio.get(name), tracks[name]) for name in scripts}
+def _unique_slots(slots: list[SlotMap]) -> None:
+    ids = [slot.id for slot in slots]
+    if len(set(ids)) != len(ids):
+        raise ValueError("A mesma posição aparece mais de uma vez na troca.")
+    audio = [ref.path for slot in slots for ref in slot.files if ref.path != slot.catalog.path]
+    if len(set(audio)) != len(audio):
+        raise ValueError("Duas posições compartilham arquivos de áudio ou índice.")
 
-    edits: dict[str, dict[JsonPath, Scalar]] = {path: {} for path in current}
-    edits[slot.catalog.path].update({
-        (*slot.row, slot.prompt_key): prompt,
-        (*slot.row, slot.script_key): scripts["narration"],
-    })
-    for index, text in enumerate(options):
-        edits[slot.catalog.path][(*slot.row, slot.options_key, index, slot.option_text_key)] = text
-        edits[slot.catalog.path][(*slot.row, slot.options_key, index, slot.option_flag_key)] = index == correct
-    if slot.introduction:
-        edits[slot.catalog.path][(*slot.row, slot.intro_key)] = scripts["introduction"]
-    for name, script in scripts.items():
-        track = tracks[name]
-        edits[track.index.path][(*track.entry, track.script_key)] = script
 
-    prefer_ascii = detect_style(current[slot.catalog.path]).ensure_ascii is not False
-    new_data = {path: patch_json(data, edits[path], prefer_ascii=prefer_ascii) for path, data in current.items() if edits[path]}
-    for name, clip in clips.items():
-        new_data[tracks[name].audio.path] = clip
-
-    changes = tuple(
-        FileChange(ref.path, ref.sha256, new_data[ref.path])
-        for ref in slot.files if ref.path in new_data and new_data[ref.path] != current[ref.path]
+def _finish(slots: list[SlotMap], current: dict, edits: dict, whole: dict) -> tuple[FileChange, ...]:
+    catalogs = {slot.catalog.path for slot in slots}
+    prefer_ascii = all(detect_style(current[path]).ensure_ascii is not False for path in catalogs)
+    new_data = {path: patch_json(current[path], changes, prefer_ascii=prefer_ascii) for path, changes in edits.items() if changes}
+    new_data.update(whole)
+    order = dict.fromkeys(ref.path for slot in slots for ref in slot.files)
+    refs = {ref.path: ref for slot in slots for ref in slot.files}
+    return tuple(
+        FileChange(path, refs[path].sha256, new_data[path])
+        for path in order if path in new_data and new_data[path] != current[path]
     )
-    changeset = ChangeSet(slot.id, _text(question.get("id"), "Identificador da pergunta"), changes)
-    _verify(changeset, slot, current, prompt, options, correct, scripts)
+
+
+def build_batch(root: Path, placements: list[Placement]) -> ChangeSet:
+    """Prepare, in one set of file changes, every question going into its position.
+
+    Positions usually share the catalog, so all their edits are patched into it at once.
+    """
+    if not placements:
+        raise ValueError("Nenhuma posição na troca.")
+    slots = [placement.slot for placement in placements]
+    _unique_slots(slots)
+    current = _current_files(root, slots)
+    edits: dict[str, dict[JsonPath, Scalar]] = {path: {} for path in current}
+    clips_by_path: dict[str, bytes] = {}
+    plans = []
+
+    for placement in placements:
+        slot, question, audio = placement.slot, placement.question, placement.audio
+        row = _follow(json.loads(current[slot.catalog.path].decode("utf-8-sig")), slot.row)
+        prompt = _text(question.get("prompt"), "Enunciado")
+        options = [_text(option, "Alternativa") for option in question.get("options") or []]
+        correct = question.get("correctIndex")
+        if len(options) != len(row[slot.options_key]):
+            raise ValueError(f"Posição {slot.id}: a pergunta tem um número de alternativas diferente da posição.")
+        if len({normalized_text(option) for option in options}) != len(options):
+            raise ValueError(f"Posição {slot.id}: a pergunta tem alternativas visualmente repetidas.")
+        if type(correct) is not int or not 0 <= correct < len(options):
+            raise ValueError(f"Posição {slot.id}: Gabarito inválido.")
+
+        scripts = {name: script for name, (script, _) in audio_targets(slot, question).items()}
+        extra = set(audio) - set(scripts)
+        if extra:
+            raise ValueError(f"Áudio sem lugar nesta posição: {', '.join(sorted(extra))}.")
+        tracks = {"narration": slot.narration, "introduction": slot.introduction}
+        for name in scripts:
+            clips_by_path[tracks[name].audio.path] = _checked_audio(name, audio.get(name), tracks[name])
+
+        catalog = edits[slot.catalog.path]
+        catalog[(*slot.row, slot.prompt_key)] = prompt
+        catalog[(*slot.row, slot.script_key)] = scripts["narration"]
+        for index, text in enumerate(options):
+            catalog[(*slot.row, slot.options_key, index, slot.option_text_key)] = text
+            catalog[(*slot.row, slot.options_key, index, slot.option_flag_key)] = index == correct
+        if slot.introduction:
+            catalog[(*slot.row, slot.intro_key)] = scripts["introduction"]
+        for name, script in scripts.items():
+            track = tracks[name]
+            edits[track.index.path][(*track.entry, track.script_key)] = script
+        plans.append((slot, (prompt, options, correct, scripts)))
+
+    changes = _finish(slots, current, edits, clips_by_path)
+    question_ids = {p.slot.id: _text(p.question.get("id"), "Identificador da pergunta") for p in placements}
+    changeset = ChangeSet(question_ids, changes)
+    for slot, expected in plans:
+        _verify(changeset, slot, current, *expected)
+    return changeset
+
+
+def build_changeset(root: Path, slot: SlotMap, question: dict, audio: dict[str, bytes]) -> ChangeSet:
+    """Prepare the catalog, index and audio bytes that replace ``slot`` with ``question``."""
+    return build_batch(root, [Placement(slot, question, audio)])
+
+
+def _slot_values(slot: SlotMap, catalog: bytes) -> dict[JsonPath, Scalar]:
+    """Every catalog value a placement may change, as stored in ``catalog``."""
+    row = _follow(json.loads(catalog.decode("utf-8-sig")), slot.row)
+    values = {(*slot.row, slot.prompt_key): row[slot.prompt_key], (*slot.row, slot.script_key): row[slot.script_key]}
+    for index, option in enumerate(row[slot.options_key]):
+        values[(*slot.row, slot.options_key, index, slot.option_text_key)] = option[slot.option_text_key]
+        values[(*slot.row, slot.options_key, index, slot.option_flag_key)] = option[slot.option_flag_key]
+    if slot.intro_key:
+        values[(*slot.row, slot.intro_key)] = row[slot.intro_key]
+    return values
+
+
+def build_revert(root: Path, slots: list[SlotMap], original: Callable[[str], bytes]) -> ChangeSet:
+    """Put ``slots`` back to their original content and audio, keeping every other position.
+
+    ``original(path)`` returns a file's original bytes (from the backup). The shared catalog is
+    patched only in these rows; index and audio files live in each position's own folder and
+    are restored whole.
+    """
+    if not slots:
+        raise ValueError("Nenhuma posição para desfazer.")
+    _unique_slots(slots)
+    current = _current_files(root, slots)
+    edits: dict[str, dict[JsonPath, Scalar]] = {path: {} for path in current}
+    whole: dict[str, bytes] = {}
+    expected = {}
+    for slot in slots:
+        values = _slot_values(slot, original(slot.catalog.path))
+        if len(values) != len(_slot_values(slot, current[slot.catalog.path])):
+            raise ValueError(f"Posição {slot.id}: o catálogo atual não tem a mesma estrutura do original.")
+        edits[slot.catalog.path].update(values)
+        expected[slot.id] = values
+        for ref in slot.files:
+            if ref.path != slot.catalog.path:
+                whole[ref.path] = original(ref.path)
+
+    changeset = ChangeSet(dict.fromkeys(slot.id for slot in slots), _finish(slots, current, edits, whole))
+    planned = {**current, **{change.path: change.data for change in changeset.changes}}
+    for slot in slots:
+        if _slot_values(slot, planned[slot.catalog.path]) != expected[slot.id]:
+            raise RuntimeError(f"A restauração planejada da posição {slot.id} não confere.")
     return changeset
 
 

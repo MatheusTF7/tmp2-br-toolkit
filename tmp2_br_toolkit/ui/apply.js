@@ -86,7 +86,7 @@ function renderStatus(next) {
   applyCopyWarning.hidden = !applyState.copyWarning;
   recovery.hidden = !applyState.pending;
   if (applyState.pending) {
-    recoveryText.textContent = `Uma troca na posição ${applyState.pending.position} foi interrompida antes de terminar. `
+    recoveryText.textContent = `Uma troca (${applyState.pending.positions.join(", ")}) foi interrompida antes de terminar. `
       + 'Recupere para completar ou desfazer a gravação antes de qualquer outra troca.';
   }
   renderButtons();
@@ -148,6 +148,7 @@ async function write(method, args, statusLine, describe) {
 
 window.addEventListener('pywebviewready', loadStatus);
 window.addEventListener('toolkit-source-changed', loadStatus);
+window.addEventListener('toolkit-installation-changed', loadStatus);
 
 window.addEventListener('toolkit-narration-ready', event => {
   ready = event.detail;
@@ -186,7 +187,7 @@ applyConfirmButton.addEventListener('click', async () => {
   closeConfirmation(applyConfirm, applyClosed);
   // The outcome stays outside the comparison, which is cleared when the positions are reread.
   await write('apply_preview', [target.position, target.question], applyStatus, applied =>
-    `Troca aplicada na posição ${applied.slot} (${applied.files.length} arquivo(s)). `
+    `Troca aplicada na posição ${Object.keys(applied.slots).join(", ")} (${applied.files.length} arquivo(s)). `
     + 'Abra o jogo para conferir e restaure os originais em Instalação quando terminar.');
 });
 

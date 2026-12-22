@@ -4,6 +4,11 @@ Each question has a stable internal id that never changes, whatever position it 
 in the game. Every content change creates a new revision, so edits can be reviewed and undone.
 Only approved questions are offered to the shuffle: approval needs the current revision to be
 fact-checked and its narration to have been listened to.
+
+A correction (Fix Questions) is a question tied to one installed position and to the original
+content it repairs. It shares revisions, fact check and approval with ordinary questions but never
+enters the shuffle pool. A spoken script left as in the original keeps the game's own audio, so
+only a changed script needs to be listened to.
 """
 
 import hashlib
@@ -58,6 +63,15 @@ MIGRATIONS = (
         PRIMARY KEY (question_id, role, script_sha256, voice)
     );
     """,
+    """
+    CREATE TABLE corrections (
+        question_id TEXT PRIMARY KEY REFERENCES questions(id),
+        slot_id TEXT NOT NULL,
+        original_sha256 TEXT NOT NULL,
+        original TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX corrections_original ON corrections(slot_id, original_sha256);
+    """,
 )
 
 
@@ -71,6 +85,15 @@ def _now() -> str:
 
 def _script_hash(script: str) -> str:
     return hashlib.sha256(script.encode("utf-8")).hexdigest()
+
+
+ORIGINAL_FIELDS = ("prompt", "narrationScript", "options", "correctFlags", "introductionScript")
+
+
+def original_hash(original: dict) -> str:
+    """Identify an installed question by its content, so a game update makes its correction stale."""
+    canonical = json.dumps({field: original.get(field) for field in ORIGINAL_FIELDS}, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 class LibraryError(ValueError):
@@ -142,13 +165,22 @@ class LibraryStore:
             "notes": row["notes"],
         }
 
-    def _current_rows(self, where: str = "", params: tuple = ()):
+    def _current_rows(self, where: str = "", params: tuple = (), *, kind: str | None = "question"):
+        """Current revisions; ``kind`` limits them to ordinary questions or corrections (None: both)."""
+        clauses = [where.removeprefix("WHERE ")] if where else []
+        if kind == "question":
+            clauses.append("c.question_id IS NULL")
+        elif kind == "correction":
+            clauses.append("c.question_id IS NOT NULL")
+        condition = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         with self._lock:
             return self._db.execute(
                 "SELECT q.*, r.source, r.topic, r.difficulty, r.prompt, r.options, r.correct_index,"
-                " r.narration_script, r.introduction_script, r.notes, r.fact_checked_at"
+                " r.narration_script, r.introduction_script, r.notes, r.fact_checked_at,"
+                " c.slot_id, c.original_sha256, c.original"
                 " FROM questions q JOIN revisions r ON r.question_id = q.id AND r.number = q.current_revision"
-                f" {where} ORDER BY q.updated_at DESC, q.id",
+                " LEFT JOIN corrections c ON c.question_id = q.id"
+                f" {condition} ORDER BY q.updated_at DESC, q.id",
                 params,
             ).fetchall()
 
@@ -177,6 +209,11 @@ class LibraryStore:
             and ("introduction", _script_hash(content["introductionScript"])) in listened,
             **content,
         }
+        if row["slot_id"] is not None:
+            original = json.loads(row["original"])
+            item["correction"] = {"slotId": row["slot_id"], "originalSha256": row["original_sha256"], "original": original}
+            item["keepsNarration"] = content["narrationScript"] == original["narrationScript"]
+            item["keepsIntroduction"] = content["introductionScript"] == original.get("introductionScript")
         item["blockers"] = self._blockers(item)
         return item
 
@@ -195,7 +232,7 @@ class LibraryStore:
         return [self._summary(row) for row in self._current_rows(where, tuple(params))]
 
     def get(self, question_id: str) -> dict:
-        rows = self._current_rows("WHERE q.id = ?", (question_id,))
+        rows = self._current_rows("WHERE q.id = ?", (question_id,), kind=None)
         if not rows:
             raise LibraryError("Pergunta não encontrada na biblioteca.")
         return self._summary(rows[0])
@@ -217,13 +254,16 @@ class LibraryStore:
             rows = self._db.execute(
                 "SELECT DISTINCT r.topic FROM questions q JOIN revisions r"
                 " ON r.question_id = q.id AND r.number = q.current_revision"
-                " WHERE r.topic IS NOT NULL ORDER BY r.topic"
+                " WHERE r.topic IS NOT NULL AND q.id NOT IN (SELECT question_id FROM corrections) ORDER BY r.topic"
             ).fetchall()
         return [row[0] for row in rows]
 
     def counts(self) -> dict[str, int]:
         with self._lock:
-            rows = self._db.execute("SELECT status, COUNT(*) FROM questions GROUP BY status").fetchall()
+            rows = self._db.execute(
+                "SELECT status, COUNT(*) FROM questions"
+                " WHERE id NOT IN (SELECT question_id FROM corrections) GROUP BY status"
+            ).fetchall()
         return {status: 0 for status in STATUSES} | {row[0]: row[1] for row in rows}
 
     def as_catalog_question(self, question_id: str) -> dict:
@@ -311,11 +351,43 @@ class LibraryStore:
         blockers = []
         if not item["factChecked"]:
             blockers.append("Confirme a revisão factual desta versão.")
-        if not item["narrationListened"]:
+        if not item["narrationListened"] and not item.get("keepsNarration"):
             blockers.append("Ouça a narração até o fim.")
-        if item["introductionScript"] and not item["introductionListened"]:
+        if item["introductionScript"] and not item["introductionListened"] and not item.get("keepsIntroduction"):
             blockers.append("Ouça a introdução até o fim.")
         return blockers
+
+    def create_correction(self, slot_id: str, original: dict, content: dict) -> dict:
+        """Start the correction of one installed question; ``original`` is its content as installed."""
+        digest = original_hash(original)
+        if self.correction_for(slot_id, digest) is not None:
+            raise LibraryError("Esta posição já tem uma correção. Edite a existente.")
+        content = validate_content({"topic": None, "difficulty": None, "notes": None, **content})
+        snapshot = json.dumps({field: original.get(field) for field in ORIGINAL_FIELDS}, ensure_ascii=False)
+        question_id = str(uuid4())
+        now = _now()
+        try:
+            with self._transaction() as db:
+                db.execute(
+                    "INSERT INTO questions (id, status, current_revision, created_at, updated_at) VALUES (?, 'draft', 1, ?, ?)",
+                    (question_id, now, now),
+                )
+                self._insert_revision(db, question_id, 1, content, "correção")
+                db.execute(
+                    "INSERT INTO corrections (question_id, slot_id, original_sha256, original) VALUES (?, ?, ?, ?)",
+                    (question_id, slot_id, digest, snapshot),
+                )
+        except sqlite3.IntegrityError as error:
+            raise LibraryError("Esta posição já tem uma correção. Edite a existente.") from error
+        return self.get(question_id)
+
+    def correction_for(self, slot_id: str, digest: str) -> dict | None:
+        rows = self._current_rows("WHERE c.slot_id = ? AND c.original_sha256 = ?", (slot_id, digest), kind="correction")
+        return self._summary(rows[0]) if rows else None
+
+    def corrections(self) -> list[dict]:
+        """Every correction, current or stale (its original no longer installed)."""
+        return [self._summary(row) for row in self._current_rows(kind="correction")]
 
     def _set_status(self, question_id: str, status: str) -> dict:
         with self._transaction() as db:

@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from tmp2_br_toolkit.question_preview import BUNDLED_CATALOG, load_catalog
-from tmp2_br_toolkit.store import MIGRATIONS, LibraryError, LibraryStore
+from tmp2_br_toolkit.store import MIGRATIONS, LibraryError, LibraryStore, original_hash
 
 CONTENT = {
     "topic": "Ciências",
@@ -179,3 +179,63 @@ class LibraryStoreTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+ORIGINAL = {
+    "prompt": "Qual é a capital da Austrália?",
+    "narrationScript": "Qual é a capital da Austrália?",
+    "options": ["Sydney", "Camberra", "sydney ", "Perth"],
+    "correctFlags": [False, True, False, False],
+    "introductionScript": None,
+}
+
+
+class CorrectionTests(unittest.TestCase):
+    def setUp(self):
+        self.workspace = Path(tempfile.mkdtemp(prefix="toolkit-store-"))
+        self.addCleanup(shutil.rmtree, self.workspace)
+        self.store = LibraryStore(self.workspace / "library.sqlite")
+        self.addCleanup(self.store.close)
+        self.content = {
+            "prompt": ORIGINAL["prompt"],
+            "options": ["Sydney", "Camberra", "Melbourne", "Perth"],
+            "correctIndex": 1,
+            "narrationScript": ORIGINAL["narrationScript"],
+        }
+
+    def test_correction_keeping_the_script_needs_no_listening(self):
+        item = self.store.create_correction("posicao-9", ORIGINAL, self.content)
+        self.assertEqual(item["correction"]["slotId"], "posicao-9")
+        self.assertEqual(item["correction"]["original"], ORIGINAL)
+        self.assertTrue(item["keepsNarration"])
+        self.assertEqual(item["blockers"], ["Confirme a revisão factual desta versão."])
+        self.store.set_fact_checked(item["id"], True)
+        self.assertEqual(self.store.approve(item["id"])["status"], "approved")
+
+    def test_changed_script_must_be_listened_to(self):
+        item = self.store.create_correction("posicao-9", ORIGINAL, self.content)
+        item = self.store.update(item["id"], {"narrationScript": "Qual cidade é a capital da Austrália?"})
+        self.assertFalse(item["keepsNarration"])
+        self.assertIn("Ouça a narração até o fim.", item["blockers"])
+
+    def test_corrections_stay_out_of_the_question_pool(self):
+        self.store.create(CONTENT)
+        item = self.store.create_correction("posicao-9", ORIGINAL, self.content)
+        self.assertEqual([question["prompt"] for question in self.store.list_questions()], [CONTENT["prompt"]])
+        self.assertEqual(self.store.counts()["draft"], 1)
+        self.assertEqual(self.store.duplicates(ORIGINAL["prompt"]), [])
+        self.assertEqual([found["id"] for found in self.store.corrections()], [item["id"]])
+
+    def test_one_correction_per_original_and_a_changed_original_is_another_question(self):
+        item = self.store.create_correction("posicao-9", ORIGINAL, self.content)
+        with self.assertRaisesRegex(LibraryError, "já tem uma correção"):
+            self.store.create_correction("posicao-9", ORIGINAL, self.content)
+        digest = item["correction"]["originalSha256"]
+        self.assertEqual(self.store.correction_for("posicao-9", digest)["id"], item["id"])
+        updated_game = {**ORIGINAL, "options": ["Sydney", "Camberra", "Melbourne", "Perth"]}
+        self.assertIsNone(self.store.correction_for("posicao-9", original_hash(updated_game)))
+
+    def test_correction_content_is_validated(self):
+        with self.assertRaisesRegex(ValueError, "repetidas"):
+            self.store.create_correction("posicao-9", ORIGINAL, {**self.content, "options": ORIGINAL["options"]})
+        self.assertEqual(self.store.corrections(), [])

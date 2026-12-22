@@ -165,22 +165,28 @@ Tudo isso com histórico, recuperação após falha e um executável distribuív
 - Jobs em segundo plano com progresso e cancelamento, necessários para gerar áudios em lote. Hoje cada síntese leva cerca de 0,2 s e roda dentro da chamada.
 - A prévia do Mix Shuffle ainda recebe os áudios em base64. Pode passar a usar a URL do cache, como a Biblioteca.
 
-## v0.5: Fix Questions (Fase 2)
+## v0.5: Fix Questions (Fase 2) (concluído)
 
 **Analisador sobre as posições originais**
 
-- Alternativas duplicadas após normalização.
-- Alternativas vazias.
-- Gabarito ausente ou múltiplo.
-- Áudio inconsistente.
-- Diferença entre roteiro e enunciado, só como informação.
+- A descoberta deixou de bloquear posições com alternativas repetidas (depois de normalizar maiúsculas, espaços e largura), alternativa vazia ou gabarito ausente ou duplicado. Elas entram na lista com os problemas anotados e com os índices das alternativas envolvidas. Na instalação de teste: 915 posições, nenhuma bloqueada, 2 com alternativas repetidas.
+- Áudio em formato diferente da maioria das posições vira aviso. Roteiro diferente do enunciado vira só informação.
+- A análise lê sempre o conteúdo original, a partir do backup quando o arquivo já foi alterado. Assim, uma posição mantém o diagnóstico enquanto outra pergunta a ocupa.
 
 **Revisão e aplicação**
 
-- Original e sugestão lado a lado.
-- A correção vira uma revisão reversível ligada à posição.
-- **Aplicar só correções** já usa um changeset de várias posições, que é o ensaio do lote.
-- Desfazer uma correção sem perder o original.
+- Tela própria com o original e a correção lado a lado e os campos problemáticos destacados.
+- A correção é uma pergunta da biblioteca ligada à posição e ao hash do conteúdo original (tabela `corrections`, migração 2). Reaproveita revisões, revisão factual e aprovação, mas não entra no sorteio. Se o jogo mudar o original, a correção aparece como desatualizada e não é aplicada.
+- Roteiro igual ao original mantém o áudio gravado do jogo, tirado do backup quando preciso. Só um roteiro alterado exige gerar e ouvir a narração.
+- **Aplicar correções aprovadas** usa `build_batch`: um changeset de várias posições que altera o catálogo compartilhado uma vez só. É o ensaio do lote da v0.6.
+- **Desfazer** usa `build_revert`: devolve as linhas da posição no catálogo e os arquivos da pasta dela ao original, sem mexer nas outras posições. Desfazer todas resulta numa instalação idêntica byte a byte.
+- O journal e o `applied.json` passaram a registrar várias posições por troca. Uma posição devolvida ao original sai da lista.
+- Coberto por testes de unidade e da API e por um teste de ponta a ponta numa janela real: corrigir duas posições (uma mantendo o áudio, outra com roteiro novo), aplicar, desfazer uma, restaurar.
+
+**Fica para depois**
+
+- Sugestões automáticas de texto (por exemplo, uma alternativa nova para substituir a repetida) dependem do gerador local da v0.9. Por enquanto, a sugestão é o original com o gabarito mantido quando ele não é ambíguo.
+- Ouvir o áudio original na tela do Fix Questions.
 
 ## v0.6: Mix Shuffle em lote (Fase 3)
 

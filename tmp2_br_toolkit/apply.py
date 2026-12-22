@@ -5,7 +5,8 @@ State lives next to the installation's backup store:
   and after, and the previous bytes are kept as read-only objects, so an interrupted apply can
   be completed or undone the next time the toolkit opens.
 - ``applied.json`` records the hash each changed file should have now, which question occupies
-  which position, and a log. ``restore`` expects exactly these hashes.
+  which position, and a log. ``restore`` expects exactly these hashes. A position put back to
+  its original content (``ChangeSet.slots`` maps it to ``None``) leaves the list of positions.
 """
 
 import json
@@ -20,6 +21,13 @@ from .inventory import listed_file
 from .safe_files import atomic_write, sha256
 
 STATE_VERSION = 1
+
+
+def journal_slots(journal: dict) -> dict[str, str | None]:
+    """Positions and questions of a journal; older journals held a single position."""
+    if "slots" in journal:
+        return dict(journal["slots"])
+    return {journal["slot"]: journal["question"]}
 
 
 class ApplyError(RuntimeError):
@@ -133,8 +141,7 @@ class Installer:
         journal = {
             "version": STATE_VERSION,
             "startedAt": _now(),
-            "slot": changeset.slot_id,
-            "question": changeset.question_id,
+            "slots": changeset.slots,
             "files": {change.path: {"before": change.expected_sha256, "after": change.sha256} for change in changeset.changes},
         }
         self._write_json(self.journal_path, journal)
@@ -154,14 +161,19 @@ class Installer:
             raise
 
         self._finish(journal, "apply")
-        return {"slot": changeset.slot_id, "question": changeset.question_id, "files": paths}
+        return {"slots": changeset.slots, "files": paths}
 
     def _finish(self, journal: dict, action: str) -> None:
         state = self.state()
         for path, hashes in journal["files"].items():
             state["files"][path] = hashes["after"]
-        state["slots"][journal["slot"]] = {"question": journal["question"], "appliedAt": _now()}
-        state["log"].append({"action": action, "at": _now(), "slot": journal["slot"], "question": journal["question"]})
+        slots = journal_slots(journal)
+        for slot, question in slots.items():
+            if question is None:
+                state["slots"].pop(slot, None)
+            else:
+                state["slots"][slot] = {"question": question, "appliedAt": _now()}
+        state["log"].append({"action": action, "at": _now(), "slots": slots})
         self._write_json(self.state_path, state)
         self.journal_path.unlink()
 
@@ -203,7 +215,7 @@ class Installer:
             return {"result": "completed", "files": sorted(paths)}
         rolled_back = self._roll_back(journal, force=force)
         state = self.state()
-        state["log"].append({"action": "recover-undo", "at": _now(), "slot": journal["slot"], "question": journal["question"]})
+        state["log"].append({"action": "recover-undo", "at": _now(), "slots": journal_slots(journal)})
         self._write_json(self.state_path, state)
         self.journal_path.unlink()
         return {"result": "rolled_back", "files": rolled_back}

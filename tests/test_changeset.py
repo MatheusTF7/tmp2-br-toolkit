@@ -7,10 +7,23 @@ from pathlib import Path
 
 from tmp2_br_toolkit.audio_format import AudioFormat
 from tmp2_br_toolkit.backup import BackupStore
-from tmp2_br_toolkit.changeset import StaleError, audio_targets, build_changeset
+from tmp2_br_toolkit.changeset import (
+    Placement,
+    StaleError,
+    audio_targets,
+    build_batch,
+    build_changeset,
+    build_revert,
+)
 from tmp2_br_toolkit.inventory import inventory_folder
 from tmp2_br_toolkit.local_question_reader import discover_installation
-from tmp2_br_toolkit.synthetic_installation import vorbis_stub, write_installation
+from tmp2_br_toolkit.synthetic_installation import (
+    DEFAULT_SLOTS,
+    vorbis_stub,
+    write_installation,
+)
+
+DEFAULT_PROMPTS = {slot.id: slot.prompt for slot in DEFAULT_SLOTS}
 
 QUESTION = {
     "id": "musica-007",
@@ -27,7 +40,7 @@ def clip(label: bytes, sample_rate: int = 22050) -> bytes:
     return vorbis_stub(sample_rate) + label
 
 
-class ChangeSetTests(unittest.TestCase):
+class ChangeSetCase(unittest.TestCase):
     def setUp(self):
         workspace = Path(tempfile.mkdtemp(prefix="toolkit-changeset-"))
         self.addCleanup(shutil.rmtree, workspace, onexc=self.make_writable)
@@ -58,6 +71,8 @@ class ChangeSetTests(unittest.TestCase):
         discovery = discover_installation(inventory_folder(self.tree.root))
         return next(position for position in discovery.positions if position["id"] == slot_id)
 
+
+class ChangeSetTests(ChangeSetCase):
     def test_position_with_introduction_changes_catalog_index_and_both_clips(self):
         before = self.snapshot()
         slot = self.discovery.slot_maps["cometa"]
@@ -65,8 +80,7 @@ class ChangeSetTests(unittest.TestCase):
         changeset = self.build("cometa")
 
         self.assertEqual(self.snapshot(), before)
-        self.assertEqual(changeset.slot_id, "cometa")
-        self.assertEqual(changeset.question_id, "musica-007")
+        self.assertEqual(changeset.slots, {"cometa": "musica-007"})
         self.assertEqual(changeset.originals, slot.files)
         self.assertEqual(changeset.changes[2].data, clip(b"narration"))
         self.assertEqual(changeset.changes[3].data, clip(b"introduction"))
@@ -145,3 +159,52 @@ class ChangeSetTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BatchAndRevertTests(ChangeSetCase):
+    def placement(self, slot_id: str, question: dict) -> Placement:
+        slot = self.discovery.slot_maps[slot_id]
+        return Placement(slot, question, {name: clip(f"{slot_id}-{name}".encode()) for name in audio_targets(slot, question)})
+
+    def test_batch_patches_the_shared_catalog_once_with_every_position(self):
+        other = {**QUESTION, "id": "musica-008", "prompt": "Quantas teclas brancas tem uma oitava?",
+                 "options": ["Cinco", "Seis", "Sete", "Oito"], "correctIndex": 2,
+                 "narrationScript": "Quantas teclas brancas tem uma oitava?"}
+        changeset = build_batch(self.tree.root, [self.placement("cometa", self.question), self.placement("aurora", other)])
+
+        self.assertEqual(changeset.slots, {"cometa": "musica-007", "aurora": "musica-008"})
+        catalogs = [change for change in changeset.changes if change.path == self.tree.relative(self.tree.catalog)]
+        self.assertEqual(len(catalogs), 1)
+        self.write(changeset)
+        self.assertEqual(self.position("cometa")["prompt"], self.question["prompt"])
+        self.assertEqual(self.position("aurora")["prompt"], other["prompt"])
+        self.assertEqual(self.position("brisa")["prompt"], DEFAULT_PROMPTS["brisa"])
+
+    def test_batch_refuses_the_same_position_twice(self):
+        with self.assertRaisesRegex(ValueError, "mais de uma vez"):
+            build_batch(self.tree.root, [self.placement("cometa", self.question)] * 2)
+
+    def test_revert_puts_one_position_back_and_keeps_the_others(self):
+        pristine = self.snapshot()
+        other = {**QUESTION, "id": "musica-008", "narrationScript": QUESTION["prompt"]}
+        self.write(build_batch(self.tree.root, [self.placement("cometa", self.question), self.placement("aurora", other)]))
+        changed = self.snapshot()
+        self.discovery = discover_installation(inventory_folder(self.tree.root))
+
+        revert = build_revert(self.tree.root, [self.discovery.slot_maps["cometa"]], lambda path: pristine[path])
+        self.assertEqual(revert.slots, {"cometa": None})
+        self.write(revert)
+
+        after = self.snapshot()
+        for path in self.discovery.slot_maps["cometa"].files:
+            if path.path != self.tree.relative(self.tree.catalog):
+                self.assertEqual(after[path.path], pristine[path.path])
+        self.assertEqual(self.position("cometa")["prompt"], DEFAULT_PROMPTS["cometa"])
+        self.assertEqual(self.position("aurora")["prompt"], other["prompt"])
+        aurora_files = {ref.path for ref in self.discovery.slot_maps["aurora"].files}
+        for path in aurora_files - {self.tree.relative(self.tree.catalog)}:
+            self.assertEqual(after[path], changed[path])
+
+        self.discovery = discover_installation(inventory_folder(self.tree.root))
+        self.write(build_revert(self.tree.root, [self.discovery.slot_maps["aurora"]], lambda path: pristine[path]))
+        self.assertEqual(self.snapshot(), pristine)

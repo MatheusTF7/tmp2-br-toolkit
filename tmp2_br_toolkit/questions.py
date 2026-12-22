@@ -73,3 +73,45 @@ def find_similar(prompt: str, candidates: list[tuple[str, str]], threshold: floa
         if score >= threshold:
             matches.append({"id": candidate_id, "prompt": text, "score": round(score, 3)})
     return sorted(matches, key=lambda item: -item["score"])
+
+
+ISSUE_MESSAGES = {
+    "empty_option": "Alternativa vazia.",
+    "duplicate_options": "Alternativas repetidas depois de normalizar maiúsculas, espaços e largura.",
+    "no_correct": "Nenhuma alternativa marcada como correta.",
+    "multiple_correct": "Mais de uma alternativa marcada como correta.",
+    "script_differs": "O roteiro falado é diferente do enunciado. Pode ser intencional.",
+}
+
+
+def issue(code: str, *, severity: str = "error", message: str | None = None, options: list[int] | None = None) -> dict:
+    item = {"code": code, "severity": severity, "message": message or ISSUE_MESSAGES[code]}
+    if options:
+        item["options"] = options
+    return item
+
+
+def content_issues(prompt: str, script: str, options: list[str], flags: list[bool]) -> list[dict]:
+    """Problems an installed question can have, without blocking it: what Fix Questions repairs.
+
+    ``options`` lists the indexes involved, so the interface can highlight them.
+    """
+    issues = []
+    empty = [index for index, text in enumerate(options) if not text.strip()]
+    if empty:
+        issues.append(issue("empty_option", options=empty))
+    groups: dict[str, list[int]] = {}
+    for index, text in enumerate(options):
+        if text.strip():
+            groups.setdefault(normalized_text(text), []).append(index)
+    repeated = sorted(index for group in groups.values() if len(group) > 1 for index in group)
+    if repeated:
+        issues.append(issue("duplicate_options", options=repeated))
+    marked = [index for index, flag in enumerate(flags) if flag]
+    if not marked:
+        issues.append(issue("no_correct"))
+    elif len(marked) > 1:
+        issues.append(issue("multiple_correct", options=marked))
+    if normalized_text(script) != normalized_text(prompt):
+        issues.append(issue("script_differs", severity="info"))
+    return issues

@@ -9,11 +9,18 @@ from subprocess import SubprocessError
 import webview
 
 from .appearance import load_appearance, save_appearance
-from .apply import ApplyError, GameRunningError, Installer
+from .apply import ApplyError, GameRunningError, Installer, journal_slots
 from .audio_cache import AudioCache
 from .audio_format import AudioFormat
 from .backup import BackupError, DivergedError
-from .changeset import StaleError, build_changeset
+from .changeset import StaleError, build_batch, build_changeset, build_revert
+from .fixes import (
+    analyze,
+    correction_placement,
+    originals_reader,
+    slot_content,
+    suggestion,
+)
 from .game_process import game_directories
 from .installation_state import default_state_path, load_state, save_state
 from .inventory import (
@@ -25,7 +32,7 @@ from .inventory import (
 from .local_question_reader import discover_installation
 from .narration import VOICE_FILTER, NarrationGenerator, introduction_script
 from .question_preview import BUNDLED_CATALOG, build_preview, catalog_example
-from .store import LibraryStore
+from .store import LibraryStore, original_hash
 from .voice_models import VoiceLibrary
 
 DEFAULT_LISTENING_FORMAT = AudioFormat("audio/ogg", 44100, 1)
@@ -278,13 +285,21 @@ class InstallationApi:
 
     def library_generate_audio(self, question_id):
         try:
+            item = self._store().get(question_id)
             question = self._store().as_catalog_question(question_id)
             voice = self._voices.active_model()
             generator = self._generator(voice)
             target = self._listening_format()
-            scripts = {"narration": question["narrationScript"]}
-            if question.get("introductionScript"):
+            slot = self._discovery.slot_maps.get(item["correction"]["slotId"]) if "correction" in item and self._discovery else None
+            if slot is not None:
+                target = slot.narration.format
+            scripts = {}
+            if not item.get("keepsNarration"):
+                scripts["narration"] = question["narrationScript"]
+            if question.get("introductionScript") and not item.get("keepsIntroduction"):
                 scripts["introduction"] = question["introductionScript"]
+            if not scripts:
+                raise ValueError("A correção mantém os áudios originais do jogo. Não há o que gerar.")
             clips = {}
             for role, script in scripts.items():
                 generator.synthesize(script, target)
@@ -311,7 +326,9 @@ class InstallationApi:
             item = self._store().get(question_id)
         except (ValueError, sqlite3.Error):
             return None
-        return self._store().as_catalog_question(question_id) if item["status"] == "approved" else None
+        if item["status"] != "approved" or "correction" in item:
+            return None
+        return self._store().as_catalog_question(question_id)
 
     def get_shuffle_choices(self):
         def choices():
@@ -402,7 +419,7 @@ class InstallationApi:
             "slots": slots,
             "changedFiles": len(state["files"]),
             "originals": len(originals),
-            "pending": {"position": journal["slot"], "question": journal["question"]} if journal else None,
+            "pending": {"positions": sorted(journal_slots(journal))} if journal else None,
             "copyWarning": self._looks_like_copy(),
         }
 
@@ -439,6 +456,149 @@ class InstallationApi:
             return installer.apply(changeset)
 
         return self._write_result(apply)
+
+    # Fix Questions -----------------------------------------------------------------------------
+
+    def _fix_context(self):
+        """Installer, discovery and a reader of original file bytes; requires a read installation."""
+        if self._inventory is None:
+            raise ValueError("Leia a instalação para procurar problemas nas perguntas.")
+        installer = self._installer()
+        self.get_preview_positions()
+        if self._discovery is None:
+            raise ValueError("Instalação indisponível.")
+        original = originals_reader(installer.root, installer.store.originals(), installer.store.read_original)
+        return installer, self._discovery, original
+
+    def _fix_entry(self, finding, corrections, installed):
+        digest = original_hash(finding["original"])
+        correction = corrections.get((finding["position"], digest))
+        occupant = installed.get(finding["position"], {}).get("question")
+        state = "original"
+        if occupant:
+            state = "correction" if correction and occupant == correction["id"] else "question"
+        return {
+            **finding,
+            "correction": correction,
+            "installed": state,
+            "severity": max((item["severity"] for item in finding["issues"]), key=("info", "warning", "error").index, default=None),
+        }
+
+    def fix_list(self):
+        def listing():
+            installer, discovery, original = self._fix_context()
+            store = self._store()
+            corrections = {(item["correction"]["slotId"], item["correction"]["originalSha256"]): item for item in store.corrections()}
+            installed = installer.state()["slots"]
+            entries = [self._fix_entry(finding, corrections, installed) for finding in analyze(discovery, original)]
+            current = {(entry["position"], entry["correction"]["correction"]["originalSha256"]) for entry in entries if entry["correction"]}
+            stale = [item for key, item in corrections.items() if key not in current]
+            items = [
+                {
+                    "position": entry["position"],
+                    "prompt": entry["original"]["prompt"],
+                    "issues": entry["issues"],
+                    "severity": entry["severity"],
+                    "installed": entry["installed"],
+                    "correction": {"id": entry["correction"]["id"], "status": entry["correction"]["status"]} if entry["correction"] else None,
+                }
+                for entry in entries if entry["issues"] or entry["correction"]
+            ]
+            ready = [
+                item["position"] for item in items
+                if item["correction"] and item["correction"]["status"] == "approved" and item["installed"] != "correction"
+            ]
+            return {
+                "items": items,
+                "stale": [{"position": item["correction"]["slotId"], "id": item["id"], "prompt": item["prompt"]} for item in stale],
+                "ready": ready,
+                "blocked": discovery.blocked,
+                "total": len(entries),
+            }
+
+        return self._library_call(listing)
+
+    def _fix_finding(self, position_id):
+        installer, discovery, original = self._fix_context()
+        slot = discovery.slot_maps.get(position_id)
+        if slot is None:
+            raise ValueError("A posição está bloqueada ou não existe nesta instalação.")
+        finding = next(item for item in analyze(discovery, original) if item["position"] == position_id)
+        store = self._store()
+        correction = store.correction_for(position_id, original_hash(finding["original"]))
+        corrections = {(position_id, correction["correction"]["originalSha256"]): correction} if correction else {}
+        return installer, slot, original, self._fix_entry(finding, corrections, installer.state()["slots"])
+
+    def fix_get(self, position_id):
+        def get():
+            _, _, _, entry = self._fix_finding(position_id)
+            correction = entry["correction"]
+            return {
+                **entry,
+                "suggestion": suggestion(entry["original"]),
+                "revisions": self._store().revisions(correction["id"]) if correction else [],
+            }
+
+        return self._library_call(get)
+
+    def fix_save(self, position_id, content):
+        def save():
+            _, _, _, entry = self._fix_finding(position_id)
+            store = self._store()
+            fields = {**content, "introductionScript": entry["original"]["introductionScript"]}
+            if entry["correction"]:
+                store.update(entry["correction"]["id"], fields, source="correção")
+            else:
+                store.create_correction(position_id, entry["original"], fields)
+            return self.fix_get(position_id)
+
+        return self._library_call(save)
+
+    def fix_apply(self, position_ids=None):
+        """Apply approved corrections in one change set: all ready ones, or those given."""
+        def apply():
+            installer, discovery, original = self._fix_context()
+            listing = self.fix_list()
+            if "error" in listing:
+                raise ValueError(listing["error"])
+            chosen = listing["ready"] if not position_ids else [p for p in position_ids if p in listing["ready"]]
+            if not chosen:
+                raise ValueError("Nenhuma correção aprovada aguardando aplicação.")
+            voices = []
+
+            def synthesize(script, target):
+                # Only a changed script needs the voice; most corrections keep the game's audio.
+                if not voices:
+                    voices.append(self._voices.active_model())
+                return self._generator(voices[0]).synthesize(script, target)
+
+            placements = []
+            store = self._store()
+            for position_id in chosen:
+                slot = discovery.slot_maps[position_id]
+                content = slot_content(slot, original(slot.catalog.path))
+                correction = store.correction_for(position_id, original_hash(content))
+                question = store.as_catalog_question(correction["id"])
+                placements.append(correction_placement(slot, question, content, original, synthesize))
+            return installer.apply(build_batch(installer.root, placements))
+
+        return self._write_result(apply)
+
+    def fix_undo(self, position_ids):
+        """Put positions back to the game's original content, keeping every other change."""
+        def undo():
+            installer, discovery, original = self._fix_context()
+            occupied = installer.state()["slots"]
+            chosen = [position for position in position_ids or [] if position in occupied]
+            if not chosen:
+                raise ValueError("Nenhuma das posições está alterada pela toolkit.")
+            missing = [position for position in chosen if position not in discovery.slot_maps]
+            if missing:
+                raise ValueError(f"Posições indisponíveis nesta leitura: {', '.join(missing)}.")
+            slots = [discovery.slot_maps[position] for position in chosen]
+            return installer.apply(build_revert(installer.root, slots, original))
+
+        return self._write_result(undo)
 
     def restore_originals(self, force=False):
         return self._write_result(lambda: {"files": self._installer().restore(force=bool(force))})

@@ -14,6 +14,7 @@ from pathlib import Path, PurePosixPath
 from .audio_format import AudioFormat, read_audio_format
 from .inventory import listed_file
 from .json_patch import JsonPath
+from .questions import content_issues, issue
 
 
 class Blocked(Exception):
@@ -77,7 +78,15 @@ class _Answer:
     text_key: str
     flag_key: str
     options: list[str]
-    correct: int
+    flags: list[bool]
+
+    @property
+    def correct(self) -> int | None:
+        return self.flags.index(True) if sum(self.flags) == 1 else None
+
+    @property
+    def sound(self) -> bool:
+        return not any(item["severity"] == "error" for item in content_issues("", "", self.options, self.flags))
 
 
 @dataclass(frozen=True)
@@ -124,9 +133,12 @@ def _strings(record: dict):
 
 
 def _option_keys(option) -> tuple[str, str, str, bool] | None:
+    """The label and the correct-answer flag of one option. The label may be blank: a fixable problem."""
     if not isinstance(option, dict):
         return None
     labels = list(_strings(option))
+    if not labels:
+        labels = [(key, value) for key, value in option.items() if isinstance(value, str)]
     marks = [(key, value) for key, value in option.items() if isinstance(value, bool)]
     if len(labels) != 1 or len(marks) != 1:
         return None
@@ -134,7 +146,8 @@ def _option_keys(option) -> tuple[str, str, str, bool] | None:
 
 
 def _answer(row: dict) -> _Answer:
-    matches = []
+    """The row's option list. Repeated or blank options and a wrong answer key are reported, not blocked."""
+    lists = []
     reason = "Alternativas não reconhecidas."
     for key, options in _arrays(row):
         parsed = [_option_keys(option) for option in options]
@@ -145,13 +158,9 @@ def _answer(row: dict) -> _Answer:
             continue
         texts = [text for _, text, _, _ in parsed]
         flags = [flag for _, _, _, flag in parsed]
-        if len({text.strip().casefold() for text in texts}) != len(texts):
-            reason = "Alternativas visualmente repetidas."
-            continue
-        if sum(flags) != 1:
-            reason = "Gabarito ausente ou com mais de uma alternativa correta."
-            continue
-        matches.append(_Answer(key, parsed[0][0], parsed[0][2], texts, flags.index(True)))
+        lists.append(_Answer(key, parsed[0][0], parsed[0][2], texts, flags))
+    sound = [answer for answer in lists if answer.sound]
+    matches = sound or lists
     if len(matches) > 1:
         raise Blocked("Mais de uma lista de alternativas na mesma pergunta.")
     if not matches:
@@ -161,10 +170,9 @@ def _answer(row: dict) -> _Answer:
 
 def _has_answer(row: dict) -> bool:
     try:
-        _answer(row)
+        return _answer(row).sound
     except Blocked:
         return False
-    return True
 
 
 def _catalogs(root: Path, files: set[str], directories: list[str]):
@@ -285,6 +293,9 @@ def _resolve(samples: list[_Sample], catalog: FileRef):
         for name, link in sample.voices.items() if name != primary
     )
 
+    formats = Counter(sample.voices[primary].track.format for sample in samples if primary in sample.voices)
+    usual_format = formats.most_common(1)[0][0] if formats else None
+
     positions, blocked, slot_maps = [], [], {}
     for sample in samples:
         try:
@@ -314,14 +325,23 @@ def _resolve(samples: list[_Sample], catalog: FileRef):
             continue
 
         answer = sample.answer
+        issues = content_issues(prompt, voice.script, answer.options, answer.flags)
+        tracks = [voice, *([introduction] if introduction else [])]
+        if any(link.track.format != usual_format for link in tracks):
+            issues.append(issue(
+                "audio_format", severity="warning",
+                message="O áudio desta posição tem formato diferente da maioria das posições.",
+            ))
         position = {
             "id": sample.slot_id,
             "prompt": prompt,
             "narrationScript": voice.script,
             "options": answer.options,
             "correctIndex": answer.correct,
+            "correctFlags": answer.flags,
             "audio": voice.track.audio.path,
             "audioType": voice.track.format.media_type,
+            "issues": issues,
         }
         if introduction:
             position["introduction"] = {"script": introduction.script, "audio": introduction.track.audio.path}
