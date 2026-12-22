@@ -1,97 +1,127 @@
-import base64
-import json
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
-from uuid import uuid4
 
 from tmp2_br_toolkit.inventory import inventory_folder
-from tmp2_br_toolkit.question_preview import (
-    BUNDLED_CATALOG,
-    build_preview,
-    discover_positions,
-    load_catalog,
+from tmp2_br_toolkit.local_question_reader import discover_local_position
+from tmp2_br_toolkit.synthetic_installation import (
+    Layout,
+    SyntheticSlot,
+    write_installation,
+)
+
+UNRELATED_NAMES = Layout(
+    locale_dir=("Recursos", "PT-br", "pacote"),
+    other_locale_dir=("Recursos", "es", "pacote"),
+    catalog_name="lista.bundle",
+    rows_key="r",
+    id_key="k",
+    prompt_key="t1",
+    script_key="t2",
+    intro_key="t3",
+    options_key="o",
+    option_text_key="v",
+    option_flag_key="ok",
+    narration_audio="principal.bin",
+    intro_audio="extra.snd",
+    links_name="indice.txt",
+    links_key="linhas",
+    link_track_key="nome",
+    link_script_key="roteiro",
 )
 
 
 class LocalQuestionReaderTests(unittest.TestCase):
     def setUp(self):
-        self.root = Path(tempfile.gettempdir()) / f"toolkit-local-{uuid4().hex}"
-        self.root.mkdir()
-        self.addCleanup(shutil.rmtree, self.root)
-        self.catalog = self.root / "idiomas" / "pt-BR" / "fichas.bundle"
-        self.slot = self.catalog.with_suffix("") / "primeira"
-        self.slot.mkdir(parents=True)
-        self.prompt = "Qual é o dobro de quatro?"
-        self.catalog.write_text(json.dumps({"fichas": [{
-            "identificador": self.slot.name,
-            "texto_exibido": self.prompt,
-            "texto_falado": self.prompt,
-            "alternativas": [
-                {"valor": "Dez", "marcada": False},
-                {"valor": "Oito", "marcada": True},
-                {"valor": "Dois", "marcada": False},
-                {"valor": "Quatro", "marcada": False},
-            ],
-        }]}), encoding="utf-8")
-        self.audio = self.slot / "fala.bin"
-        self.audio.write_bytes(b"OggS" + bytes(22) + b"\x01\x07\x01vorbis")
-        self.links = self.slot / "indice.txt"
-        self.write_links(1)
+        workspace = Path(tempfile.mkdtemp(prefix="toolkit-local-"))
+        self.addCleanup(shutil.rmtree, workspace)
+        self.workspace = workspace
+        self.tree = write_installation(workspace / "instalacao")
 
-    def write_links(self, count):
-        entries = [{"nome": self.audio.stem, "roteiro": self.prompt}] * count
-        self.links.write_text(json.dumps({"linhas": entries}), encoding="utf-8")
+    def discover(self, tree=None):
+        return discover_local_position(inventory_folder((tree or self.tree).root))
 
-    def test_resolves_a_position_without_known_file_names_or_field_names(self):
-        inventory = inventory_folder(self.root)
-        discovery = discover_positions(inventory)
-        position = discovery["positions"][0]
-        preview = build_preview(inventory, position["id"], load_catalog(BUNDLED_CATALOG)[0])
-        self.assertEqual(preview["current"]["prompt"], self.prompt)
-        self.assertEqual(preview["current"]["correctIndex"], 1)
-        self.assertEqual(preview["current"]["audioType"], "audio/ogg")
+    def ids(self, discovery):
+        return [position["id"] for position in discovery["positions"]]
 
-    def test_blocks_missing_or_ambiguous_audio_link(self):
-        inventory = inventory_folder(self.root)
-        self.write_links(2)
-        self.assertFalse(discover_positions(inventory)["positions"])
-        self.write_links(1)
-        self.audio.unlink()
-        self.assertFalse(discover_positions(inventory)["positions"])
+    def assert_matches_slots(self, tree, discovery):
+        positions = {position["id"]: position for position in discovery["positions"]}
+        self.assertEqual(set(positions), {slot.id for slot in tree.slots})
+        for slot in tree.slots:
+            position = positions[slot.id]
+            self.assertEqual(position["prompt"], slot.prompt)
+            self.assertEqual(position["narrationScript"], slot.script)
+            self.assertEqual(position["options"], list(slot.options))
+            self.assertEqual(position["correctIndex"], slot.correct)
+            self.assertEqual(position["audio"], tree.relative(tree.narration_audio(slot.id)))
+            self.assertEqual(position["audioType"], "audio/ogg")
+            if slot.introduction:
+                self.assertEqual(
+                    position["introduction"],
+                    {"script": slot.introduction, "audio": tree.relative(tree.intro_audio(slot.id))},
+                )
+            else:
+                self.assertNotIn("introduction", position)
 
-    def test_separates_displayed_text_narration_and_introduction(self):
-        data = json.loads(self.catalog.read_text(encoding="utf-8"))
-        original = data["fichas"][0]
-        original["abertura"] = "  "
-        record = {
-            **original,
-            "identificador": "segunda",
-            "texto_exibido": "Quanto é oito dividido por dois?",
-            "texto_falado": "Divida o número oito por dois.",
-            "abertura": "Hora da matemática.",
-        }
-        data["fichas"].extend([record, {**record, "identificador": "sem-intro"}])
-        self.catalog.write_text(json.dumps(data), encoding="utf-8")
+    def test_resolves_every_role_of_each_position(self):
+        discovery = self.discover()
+        self.assertEqual(discovery["blocked"], [])
+        self.assert_matches_slots(self.tree, discovery)
 
-        audio_bytes = self.audio.read_bytes()
-        for label in ("segunda", "sem-intro"):
-            slot = self.slot.parent / label
-            slot.mkdir()
-            (slot / self.audio.name).write_bytes(audio_bytes)
-            links = [{"nome": self.audio.stem, "roteiro": record["texto_falado"]}]
-            if label == "segunda":
-                (slot / "abertura.bin").write_bytes(audio_bytes + b"intro")
-                links.append({"nome": "abertura", "roteiro": record["abertura"]})
-            (slot / self.links.name).write_text(json.dumps({"linhas": links}), encoding="utf-8")
+    def test_lists_divergent_scripts_and_introductions_first(self):
+        self.assertEqual(self.ids(self.discover()), ["cometa", "brisa", "duna", "aurora"])
 
-        inventory = inventory_folder(self.root)
-        discovery = discover_positions(inventory)
-        self.assertEqual([position["id"] for position in discovery["positions"]], ["segunda", "primeira"])
-        preview = build_preview(inventory, "segunda", load_catalog(BUNDLED_CATALOG)[0], discovery=discovery)
-        self.assertEqual(preview["current"]["prompt"], record["texto_exibido"])
-        self.assertEqual(preview["current"]["narrationScript"], record["texto_falado"])
-        self.assertEqual(preview["current"]["introduction"]["script"], record["abertura"])
-        self.assertEqual(base64.b64decode(preview["originalAudio"]), audio_bytes)
-        self.assertEqual(base64.b64decode(preview["introductionAudio"]), audio_bytes + b"intro")
+    def test_does_not_depend_on_file_or_field_names(self):
+        tree = write_installation(self.workspace / "outra", layout=UNRELATED_NAMES)
+        self.assert_matches_slots(tree, self.discover(tree))
+
+    def test_reads_only_the_pt_br_locale(self):
+        shutil.rmtree(self.tree.catalog.with_suffix(""))
+        self.tree.catalog.unlink()
+        self.assertEqual(self.discover()["positions"], [])
+
+    def test_blocks_ambiguous_audio_link(self):
+        entries = self.tree.read_links("brisa")
+        self.tree.write_links("brisa", entries + entries)
+        self.assertEqual(self.ids(self.discover()), ["cometa", "duna", "aurora"])
+
+    def test_blocks_missing_audio_even_with_cached_inventory(self):
+        inventory = inventory_folder(self.tree.root)
+        self.tree.narration_audio("brisa").unlink()
+        self.assertNotIn("brisa", self.ids(discover_local_position(inventory)))
+
+    def test_blocks_position_whose_required_introduction_audio_is_missing(self):
+        self.tree.intro_audio("cometa").unlink()
+        self.assertEqual(self.ids(self.discover()), ["brisa", "duna", "aurora"])
+
+    def test_skips_visually_identical_options_even_with_a_single_correct_one(self):
+        data = self.tree.read_catalog()
+        layout = self.tree.layout
+        data[layout.rows_key][0][layout.options_key][0][layout.option_text_key] = "  oito "
+        self.tree.write_catalog(data)
+        self.assertNotIn("aurora", self.ids(self.discover()))
+
+    def test_blocks_rows_that_share_a_position_id(self):
+        data = self.tree.read_catalog()
+        rows = data[self.tree.layout.rows_key]
+        rows.append({**rows[1], self.tree.layout.prompt_key: "Outra pergunta qualquer?"})
+        self.tree.write_catalog(data)
+        self.assertNotIn("brisa", self.ids(self.discover()))
+
+    def test_blocks_two_catalogs_of_the_same_size(self):
+        family = self.tree.catalog.with_suffix("")
+        shutil.copytree(family, family.with_name("copia"))
+        shutil.copyfile(self.tree.catalog, family.with_name("copia.dados"))
+        discovery = self.discover()
+        self.assertEqual(discovery["positions"], [])
+        self.assertIn("ambíguo", discovery["blocked"][0]["reason"])
+
+    def test_accepts_a_single_position_with_two_options(self):
+        slot = SyntheticSlot("unica", "O Sol é uma estrela?", ("Sim", "Não"), 0)
+        tree = write_installation(self.workspace / "unica", (slot,))
+        self.assert_matches_slots(tree, self.discover(tree))
+
+
+if __name__ == "__main__":
+    unittest.main()

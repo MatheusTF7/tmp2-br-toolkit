@@ -1,0 +1,217 @@
+# Plano de implementação até a v1
+
+Plano de 22/12/2026. Complementa a seção "Ordem de execução" do [README](../README.md).
+
+## Definição de v1
+
+Numa instalação nova do aplicativo, o jogador consegue:
+
+1. apontar a pasta do jogo;
+2. revisar e aprovar perguntas numa biblioteca persistente;
+3. sortear um lote de N perguntas;
+4. gerar os áudios em lote;
+5. ver a prévia, aplicar, jogar e restaurar os originais.
+
+Tudo isso com histórico, recuperação após falha e um executável distribuível. A geração de perguntas por LLM local é o item que pode ser cortado primeiro (ver v0.9).
+
+## Ponto de partida
+
+- A descoberta em `local_question_reader.py` encontra as posições, mas devolve só o conteúdo (texto, alternativas, áudio). Não guarda **onde** cada campo está: arquivo, linha do array, chave do campo, entrada de voz. Sem isso não dá para escrever no jogo.
+- Existem dois caminhos de descoberta: o formato fictício `question-fixture.v1` em `question_preview.py` e o leitor real. Os testes exercitam principalmente o fictício.
+- O catálogo fica só na memória da API desktop. Não há biblioteca persistente, revisões nem histórico.
+- O áudio passa em base64 pela ponte JS, e `NarrationGenerator` carrega o modelo Piper a cada chamada. Tudo roda de forma síncrona dentro da chamada da API. Funciona para uma pergunta, mas não aguenta um lote.
+- Biblioteca e Mix Shuffle dividem a mesma página e o mesmo `installation.js`, com alternância por flags.
+
+## Princípio de ordem
+
+**A prova controlada vem antes de tudo.** Biblioteca, sorteio e histórico só valem alguma coisa se uma troca real funcionar no anfitrião, nos celulares e na pontuação. Por isso a v0.2 faz apenas o mínimo necessário para escrever com segurança, e a v0.3 é a prova.
+
+---
+
+## v0.2: Base para escrita
+
+**Mapa de escrita**
+
+- Estender a descoberta para devolver um `SlotMap` por posição, com:
+  - o arquivo do catálogo, o caminho até a linha e as chaves de enunciado, roteiro, introdução, texto e marcação de cada alternativa;
+  - o arquivo de dados da voz e a entrada que referencia cada áudio;
+  - o SHA-256 de cada arquivo envolvido.
+- O mapa fica em memória ou no cache local, nunca no Git.
+
+**Um único caminho de descoberta** (concluído)
+
+- Formato `question-fixture.v1` removido.
+- `tmp2_br_toolkit/synthetic_installation.py` gera uma árvore com nomes inventados e a mesma forma genérica: catálogo PT-BR, pastas por id, JSON de voz e cabeçalho Ogg Vorbis falso. Fica no pacote porque o `preview_demo` também usa o gerador e substitui os cabeçalhos por tons reais.
+- Achado: a descoberta depende de pelo menos uma posição "âncora" (sem introdução e com roteiro igual ao enunciado). Se essa âncora ficar bloqueada, todas as posições somem. Avaliar no `SlotMap` uma inferência mais robusta dos papéis.
+- Lacuna: o leitor real não informa o motivo do bloqueio por posição, só no nível do catálogo. Incluir os motivos junto com o `SlotMap`.
+
+**Escrita de JSON preservando o formato**
+
+- Detectar BOM, indentação, separadores e `ensure_ascii`.
+- Teste: ler e regravar um arquivo sem alterações precisa dar bytes idênticos. Se não der, fazer uma substituição pontual de valores.
+
+**Configuração do projeto**
+
+- Criar `pyproject.toml` com a configuração do Ruff e do Pytest.
+- Opcional: CI no `windows-latest` só com os testes sintéticos.
+
+## v0.3: Prova controlada (Fase 1)
+
+**`backup.py`**
+
+- Um snapshot imutável por impressão da versão do jogo (hashes dos arquivos afetados mais um manifesto do inventário).
+- Copiar, conferir o hash da cópia e só então liberar a escrita.
+- Nunca fazer backup de um arquivo que diverge do estado esperado.
+
+**`changeset.py`**
+
+- Recebe uma posição e uma pergunta e monta numa área temporária:
+  - a linha do catálogo alterada;
+  - o JSON de voz alterado;
+  - o(s) `.ogg` novo(s).
+- Cada operação carrega `{arquivo, hash esperado, novos bytes}`.
+
+**`apply.py`**
+
+- Confirma que o jogo está fechado (processo e abertura exclusiva).
+- Grava um journal (`aplicando`), faz `os.replace` arquivo a arquivo e fecha o journal.
+- Se algo falhar no meio, faz o rollback pelo backup.
+- Na inicialização, se houver um journal pendente, oferece recuperar.
+
+**Restaurar**
+
+- Copia os originais de volta e confere byte a byte.
+
+**Interface**
+
+- Botão **Aplicar troca de teste** com confirmação explícita, e **Restaurar originais**.
+
+**Checklist manual em sala privada**
+
+- Enunciado e alternativas no anfitrião e nos celulares.
+- Pontuação correta.
+- Narração e introdução.
+- Restauração.
+- Os resultados ficam nas notas privadas.
+
+**Critério de saída:** a troca aparece certa e a restauração é idêntica. Se o jogo usar outro índice ou cache, corrigir a descoberta antes de seguir.
+
+## v0.4: Infraestrutura de lote e biblioteca persistente (início da Fase 2)
+
+**`store.py` com SQLite em `%LOCALAPPDATA%`**
+
+- Migrações via `user_version`.
+- Tabelas: `questions` (UUID interno estável), `revisions`, `audio_assets`, `batches`, `batch_items`, `applications`, `fixes`, `snapshots`.
+
+**Fluxo de status**
+
+- `rascunho → aprovada → arquivada`.
+- Aprovar exige revisão factual marcada e áudio gerado e **ouvido**: a interface registra que o player tocou até o fim.
+
+**Jobs em segundo plano**
+
+- Executor com fila, progresso enviado por evento (`evaluate_js`) e cancelamento.
+- A voz é carregada uma vez e reutilizada.
+
+**Cache de áudio em arquivo**
+
+- Chave: `sha256(roteiro, voz e hash do modelo, filtro, formato alvo)`.
+- A interface recebe a URL local em vez de base64.
+- Uma edição na fala gera uma chave nova, então o cache se invalida sozinho.
+
+**Biblioteca na interface**
+
+- Tabela com filtros (status, tema, nº de alternativas, aplicações).
+- Editor com validação ao vivo.
+- Detecção de duplicatas contra a biblioteca e contra as posições instaladas.
+- Importar e exportar JSON. Avaliar um `schemaVersion 2` com `difficulty`, `source` e `notes`, mantendo a leitura da v1.
+
+## v0.5: Fix Questions (Fase 2)
+
+**Analisador sobre as posições originais**
+
+- Alternativas duplicadas após normalização.
+- Alternativas vazias.
+- Gabarito ausente ou múltiplo.
+- Áudio inconsistente.
+- Diferença entre roteiro e enunciado, só como informação.
+
+**Revisão e aplicação**
+
+- Original e sugestão lado a lado.
+- A correção vira uma revisão reversível ligada à posição.
+- **Aplicar só correções** já usa um changeset de várias posições, que é o ensaio do lote.
+- Desfazer uma correção sem perder o original.
+
+## v0.6: Mix Shuffle em lote (Fase 3)
+
+**`shuffle.py` como função pura**
+
+- Entrada: candidatas, histórico, filtros, tamanho e semente. Saída: o lote.
+- Prioridades:
+  1. nunca aplicadas, com as recém-adicionadas primeiro;
+  2. menos aplicadas;
+  3. há mais tempo fora do jogo.
+- Sorteio sem reposição.
+- Se faltarem candidatas, mostra o déficit e oferece duas saídas: um lote menor ou relaxar o intervalo de repetição.
+- Bem coberto por testes.
+
+**Compatibilidade**
+
+- Só entram posições com o mesmo número de alternativas.
+- Se a posição tiver introdução, a introdução nova vai sempre no mesmo changeset.
+
+**Fluxo**
+
+1. Configurar.
+2. Sortear.
+3. Ver a prévia: entram, saem e ficam preservadas.
+4. Gerar os áudios pendentes (job).
+5. Aplicar.
+
+**Base e histórico**
+
+- A base é sempre o original mais as correções escolhidas. O lote anterior é substituído.
+- O histórico só é gravado depois da aplicação completa. Prévia, cancelamento e falha não consomem perguntas.
+
+## v0.7: Histórico e recuperação
+
+- **Tela Histórico:** lotes com data, filtros, semente e o vínculo entre pergunta e posição. Permite reproduzir um lote e restaurar.
+- **Divergência:** se o jogo mudar (atualização da Steam ou "verificar integridade"), o app bloqueia e oferece uma nova linha de base com um novo snapshot.
+- **Injeção de falhas nos testes:** erro no meio do `apply`, disco cheio, arquivo travado. O resultado esperado é sempre voltar ao último estado íntegro.
+
+## Trilha contínua: fluxo da interface
+
+Montar o esqueleto já na v0.2–v0.4 e preencher a cada versão:
+
+- **Painel inicial:** estado da instalação (original, lote N aplicado ou divergente), voz ativa e o próximo passo sugerido.
+- **Assistente de primeira execução:** pasta, leitura, descoberta e snapshot pronto.
+- **Navegação:** Painel · Biblioteca · Mix Shuffle · Fix Questions · Histórico · Configurações (Modelos e Aparência juntos).
+- **Uma página e um módulo JS por tela:** módulos ES nativos, sem etapa de build. Dividir o `installation.js` atual.
+- **Indicador fixo** no menu lateral: "Jogo original" ou "Lote aplicado".
+
+## v0.9: Geração local de rascunhos (Fase 4, candidata a v1.1)
+
+- Interface `DraftProvider`. Primeira opção: llama.cpp com um modelo GGUF e saída restrita ao JSON Schema do catálogo.
+- Prompt por tema ou conhecimentos gerais. O resultado entra sempre como `rascunho`, com `source: gerada`, e passa pela checagem de duplicatas.
+- Nunca é aprovado automaticamente.
+
+## v1.0: Distribuição
+
+- **Build:** PyInstaller `onedir` com o ffmpeg do `imageio-ffmpeg` e o onnxruntime. Verifica o WebView2 na abertura. Os modelos continuam sendo baixados pelo app.
+- **Robustez:** logs locais com rotação e uma tela de erro com "copiar diagnóstico" que não inclui caminhos.
+- **Licenças:** o `piper1-gpl` é GPL-3. Empacotá-lo no executável traz obrigações de GPL para a distribuição. Também é preciso conferir as fichas das vozes Faber e Cadu. Resolver antes do primeiro release.
+- **Release:** guia de uso no README, auditoria do índice do Git (nenhum material do jogo) e checklist de release.
+
+---
+
+## Riscos a acompanhar
+
+| Risco | Mitigação |
+|---|---|
+| O jogo lê o conteúdo de outro lugar ou cacheia | A v0.3 vem cedo justamente para descobrir isso |
+| A reserialização do JSON altera o arquivo inteiro | Teste de ida e volta byte a byte e substituição pontual |
+| Atualização da Steam sobrescreve o lote | Hash do estado esperado, bloqueio e nova linha de base |
+| Posições com número de alternativas diferente | Filtrar a compatibilidade no sorteio |
+| GPL do Piper na distribuição | Decidir o modelo de licença antes da v1.0 |
+| Síntese lenta em lote | Voz carregada uma vez, cache por chave, job com progresso |

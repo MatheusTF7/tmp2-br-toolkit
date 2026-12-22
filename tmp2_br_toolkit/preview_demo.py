@@ -1,43 +1,62 @@
-"""Create a fictional installation, a tone for playback, and an independent catalog."""
+"""Create a fictional installation with test tones and an independent catalog."""
 
 import argparse
-import json
+import io
 import math
 import shutil
 import struct
+import subprocess
 import wave
 from pathlib import Path
 
-from .question_preview import BUNDLED_CATALOG, FIXTURE_FORMAT, FIXTURE_SUFFIX
+from .narration import AudioFormat, read_audio_format
+from .question_preview import BUNDLED_CATALOG
+from .synthetic_installation import (
+    DEFAULT_CHANNELS,
+    DEFAULT_SAMPLE_RATE,
+    write_installation,
+)
+
+
+def tone_ogg(frequency: float, seconds: float = 0.8) -> bytes:
+    """Encode a short sine tone as Ogg Vorbis in the synthetic tree's audio format."""
+    try:
+        from imageio_ffmpeg import get_ffmpeg_exe
+    except ImportError as error:
+        raise RuntimeError("Instale as dependências de requirements-desktop.txt.") from error
+
+    rate = DEFAULT_SAMPLE_RATE
+    source = io.BytesIO()
+    with wave.open(source, "wb") as clip:
+        clip.setparams((1, 2, rate, 0, "NONE", "not compressed"))
+        clip.writeframes(b"".join(
+            struct.pack("<h", int(6000 * math.sin(math.tau * frequency * sample / rate)))
+            for sample in range(int(rate * seconds))
+        ))
+
+    result = subprocess.run(
+        [
+            get_ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-nostdin", "-i", "pipe:0",
+            "-ac", str(DEFAULT_CHANNELS), "-ar", str(rate), "-codec:a", "libvorbis", "-q:a", "2",
+            "-f", "ogg", "pipe:1",
+        ],
+        check=False, input=source.getvalue(), capture_output=True, timeout=30,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    expected = AudioFormat("audio/ogg", rate, DEFAULT_CHANNELS)
+    if result.returncode or not result.stdout or read_audio_format(result.stdout) != expected:
+        raise RuntimeError("Não foi possível codificar o tom de teste.")
+    return result.stdout
 
 
 def create_example(destination: Path) -> None:
     destination.mkdir(parents=True)
-    installation = destination / "instalacao"
-    audio = installation / "midias" / "amostra.wav"
-    audio.parent.mkdir(parents=True)
-
-    with wave.open(str(audio), "wb") as clip:
-        clip.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
-        frames = b"".join(
-            struct.pack("<h", int(3000 * math.sin(math.tau * 440 * sample / 8000)))
-            for sample in range(2000)
-        )
-        clip.writeframes(frames)
-
-    record = {
-        "format": FIXTURE_FORMAT,
-        "locale": "pt-BR",
-        "positionId": "posicao-exemplo",
-        "question": "Qual instrumento tem teclas, cordas e martelos?",
-        "choices": ["Piano", "Flauta", "Violino", "Trompete"],
-        "answerIndex": 0,
-        "voiceLinks": [audio.relative_to(installation).as_posix()],
-    }
-    (installation / f"exemplo{FIXTURE_SUFFIX}").write_text(
-        json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
-
+    tree = write_installation(destination / "instalacao")
+    narration, introduction = tone_ogg(440), tone_ogg(660)
+    for slot in tree.slots:
+        tree.narration_audio(slot.id).write_bytes(narration)
+        if slot.introduction:
+            tree.intro_audio(slot.id).write_bytes(introduction)
     shutil.copyfile(BUNDLED_CATALOG, destination / "catalogo.json")
 
 
@@ -47,6 +66,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         create_example(args.destination)
-    except OSError as error:
+    except (OSError, RuntimeError) as error:
         parser.exit(1, f"{error}\n")
     print(args.destination.resolve())

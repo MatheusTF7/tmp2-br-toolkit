@@ -72,7 +72,7 @@ Em **Biblioteca**, clique em **Usar catálogo inicial** ou **Importar catálogo 
 
 Para comparar com a instalação local do TMP2, selecione a pasta do jogo e leia o inventário. Em **Mix Shuffle**, carregue o catálogo inicial, selecione uma posição em PT-BR e clique em **Montar prévia**. A lista indica as posições com roteiro diferente do texto exibido e as que têm introdução. A prévia mostra os roteiros e reproduz os dois áudios quando disponíveis. Use **Atualizar inventário** após alterações na instalação para redescobrir os vínculos.
 
-Na raiz do repositório, crie um exemplo com uma pergunta, um áudio WAV de teste e um catálogo próprio.
+Na raiz do repositório, crie um exemplo com uma instalação fictícia e um catálogo próprio. A instalação tem quatro posições em PT-BR com nomes inventados. Duas delas têm roteiro diferente do texto exibido e duas têm introdução. Os áudios são tons de teste em Ogg Vorbis.
 
 ```powershell
 $exemplo = Join-Path $env:TEMP "tmp2-br-previa-$([guid]::NewGuid())"
@@ -81,7 +81,9 @@ $exemplo = Join-Path $env:TEMP "tmp2-br-previa-$([guid]::NewGuid())"
 
 1. Na janela, selecione a subpasta `instalacao` do exemplo e clique em **Ler instalação**.
 2. Em **Mix Shuffle**, clique em **Usar catálogo inicial** para carregar cinco perguntas prontas. Para testar a importação manual, clique em **Importar catálogo JSON** e escolha `catalogo.json` na raiz do exemplo. A opção **Ver exemplo de JSON** mostra a estrutura aceita.
-3. Selecione a posição e a pergunta do catálogo e clique em **Montar prévia**. Confira o enunciado, as alternativas e o gabarito lado a lado. O áudio da posição é um tom de teste. A nova pergunta aparece com o roteiro que será enviado ao TTS.
+3. Selecione a posição e a pergunta do catálogo e clique em **Montar prévia**. Confira o enunciado, as alternativas e o gabarito lado a lado. A narração e a introdução da posição são tons de teste. A nova pergunta aparece com o roteiro que será enviado ao TTS.
+
+Os testes automatizados usam a mesma árvore, gerada por [synthetic_installation.py](tmp2_br_toolkit/synthetic_installation.py). Eles também a recriam com outros nomes de arquivos e campos para confirmar que o leitor não depende de nomes.
 
 ## O que sabemos
 
