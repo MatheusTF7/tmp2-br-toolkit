@@ -24,6 +24,7 @@ class VoiceModel:
     label: str
     url: str
     files: tuple[ModelFile, ...]
+    credits: str = ""  # origin and licenses, shown next to the voice
 
     @property
     def identity(self) -> str:
@@ -35,6 +36,10 @@ class VoiceModel:
 FABER = VoiceModel(
     key="pt_BR-faber-medium",
     label="Faber · Português do Brasil",
+    credits=(
+        "Dados de treino em CC0 (OHF-Voice/voice-datasets). Ajustada a partir do modelo base hifi_tts_92, "
+        "com a voz de Cori Samuel (leitora 92 do Hi-Fi TTS, CC BY 4.0, a partir de audiolivros do LibriVox)."
+    ),
     url=(
         "https://huggingface.co/rhasspy/piper-voices/resolve/"
         "0ca208afc2a2ee102b1e961e72e0a7e4907be3d0/pt/pt_BR/faber/medium"
@@ -58,6 +63,7 @@ FABER = VoiceModel(
 CADU = VoiceModel(
     key="pt_BR-cadu-medium",
     label="Cadu · Português do Brasil",
+    credits="Dados de treino em CC0 (OHF-Voice/voice-datasets).",
     url=(
         "https://huggingface.co/rhasspy/piper-voices/resolve/"
         "0ca208afc2a2ee102b1e961e72e0a7e4907be3d0/pt/pt_BR/cadu/medium"
@@ -120,6 +126,7 @@ class VoiceModelManager:
         return {
             "key": self.model.key,
             "label": self.model.label,
+            "credits": self.model.credits,
             "total": sum(file.size for file in self.model.files),
             "received": self._received,
             "state": state,

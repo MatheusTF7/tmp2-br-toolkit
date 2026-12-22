@@ -48,9 +48,7 @@ O pacote leva o `LICENSE` na raiz da pasta do app.
 
 ## Decisões pendentes
 
-- **Vozes.** As fichas baixadas pelo app indicam:
-  - Faber: conjunto de dados CC0, ajuste fino feito a partir do checkpoint base "hifi_tts_92". Falta conferir a licença desse checkpoint e do conjunto Hi-Fi TTS que o originou.
-  - Cadu: conjunto CC0, base também CC0.
-
-  Como o app não redistribui as vozes, essa conferência importa para o aviso exibido na tela Modelos e para o uso da narração gerada, não para o zip.
+- **Vozes** (conferido em 22/12/2026). O app não redistribui as vozes, então isto vale para o crédito exibido e para o uso da narração, não para o zip.
+  - **Cadu:** conjunto de dados CC0, base também CC0. Não há obrigação.
+  - **Faber:** dados de treino CC0, mas o ajuste fino partiu do modelo base `hifi_tts_92`. Esse modelo foi treinado com a leitora 92 (Cori Samuel) do Hi-Fi TTS, que a OpenSLR (recurso 109) publica sob **CC BY 4.0** e que vem de audiolivros do LibriVox. O repositório `rhasspy/piper-checkpoints` declara MIT para os checkpoints. Por cautela, trate a voz como sujeita à atribuição da CC BY 4.0. A tela Modelos mostra esse crédito junto da voz, e o README e as notas do release devem repetir o crédito quando a Faber for a voz recomendada.
 - **Marcas.** O app e a documentação citam o jogo só para descrever com o que ele funciona, e o `LEIA-ME.txt` diz que não é um produto oficial. Não usar logotipos nem artes do jogo.

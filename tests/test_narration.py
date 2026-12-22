@@ -26,29 +26,10 @@ class NarrationTests(unittest.TestCase):
         self.generator = object.__new__(NarrationGenerator)
         self.question = {"narrationScript": "Qual é a capital do Ceará?", "topic": "Geografia"}
 
-    def test_synthesizes_both_required_clips_using_their_own_reference_formats(self):
-        preview = {
-            "current": {"introduction": {"script": "Introdução original"}},
-            "replacement": self.question,
-            "originalAudio": base64.b64encode(reference_wav(22050, 1)),
-            "introductionAudio": base64.b64encode(reference_wav(44100, 2)),
-        }
-        with patch.object(self.generator, "_synthesize_clip", side_effect=lambda text, params: (text, params)):
-            clips = self.generator.generate(preview)
-        self.assertEqual(clips["narration"], (self.question["narrationScript"], AudioFormat("audio/wav", 22050, 1, 2)))
-        self.assertEqual(clips["introduction"], ("Tema da próxima pergunta: Geografia.", AudioFormat("audio/wav", 44100, 2, 2)))
-
-    def test_requires_intro_reference_before_synthesizing_and_ignores_intro_for_plain_position(self):
-        preview = {"current": {"introduction": {"script": "Introdução original"}}, "replacement": self.question}
-        with patch.object(self.generator, "_synthesize_clip") as synthesize:
-            with self.assertRaisesRegex(ValueError, "introdução"):
-                self.generator.generate(preview)
-            synthesize.assert_not_called()
-
-            self.question["introductionScript"] = "Um roteiro diferente."
-            clips = self.generator.generate({"replacement": self.question})
-            self.assertEqual(list(clips), ["narration"])
-            self.assertEqual(introduction_script(self.question), "Um roteiro diferente.")
+    def test_introduction_script_prefers_the_written_one(self):
+        self.assertEqual(introduction_script(self.question), "Tema da próxima pergunta: Geografia.")
+        self.question["introductionScript"] = "Um roteiro diferente."
+        self.assertEqual(introduction_script(self.question), "Um roteiro diferente.")
 
     def test_detects_vorbis_rate_and_channel_count(self):
         identification = b"\x01vorbis" + bytes(4) + b"\x01" + (44100).to_bytes(4, "little") + bytes(14)

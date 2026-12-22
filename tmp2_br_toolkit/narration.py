@@ -90,28 +90,3 @@ class NarrationGenerator:
         if read_audio_format(data) != target:
             raise RuntimeError("O formato do áudio gerado diverge do esperado pela posição.")
         return data
-
-    def _synthesize_clip(self, script: str, target: AudioFormat) -> dict:
-        data = self.synthesize(script, target)
-        return {
-            "script": script,
-            "audio": base64.b64encode(data).decode("ascii"),
-            "mediaType": target.media_type,
-            "sampleRate": target.sample_rate,
-            "channels": target.channels,
-        }
-
-    def generate(self, preview: dict) -> dict:
-        question = preview["replacement"]
-        original = preview.get("originalAudio")
-        target = (
-            read_audio_format(base64.b64decode(original)) if original else AudioFormat("audio/wav", 22050, 1, 2)
-        )
-        clips = {"narration": (question["narrationScript"], target)}
-        if preview.get("current", {}).get("introduction"):
-            original_intro = preview.get("introductionAudio")
-            if not original_intro:
-                raise ValueError("A posição exige uma introdução e o áudio de referência está indisponível.")
-            intro_format = read_audio_format(base64.b64decode(original_intro))
-            clips["introduction"] = (introduction_script(question), intro_format)
-        return {name: self._synthesize_clip(script, output_format) for name, (script, output_format) in clips.items()}

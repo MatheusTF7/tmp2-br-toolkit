@@ -1,6 +1,5 @@
 """Windows desktop entry point for the local toolkit."""
 
-import base64
 import json
 import logging
 import secrets
@@ -571,18 +570,28 @@ class InstallationApi:
         if "error" in preview:
             return preview
         try:
+            discovery = self._current_discovery()
+            slot = discovery.slot_maps.get(position_id) if discovery else None
+            if slot is None:
+                raise ValueError("A posição selecionada está bloqueada ou indisponível.")
             voice = self._voices.active_model()
             generator = self._generator(voice)
-            clips = generator.generate(preview)
+            question = preview["replacement"]
+            # Each clip in the exact format of the track it replaces, as recorded in the slot map.
+            scripts = {"narration": (question["narrationScript"], slot.narration.format)}
+            if slot.introduction is not None:
+                scripts["introduction"] = (introduction_script(question), slot.introduction.format)
+            clips, audio = {}, {}
+            for role, (script, target) in scripts.items():
+                data = generator.synthesize(script, target)
+                # Served from the cache by a local URL; the same clip is reused when applying.
+                self._audio_cache.get_or_create(script, voice.model.identity, target, lambda *_, data=data: data)
+                url = self._audio_cache.path(script, voice.model.identity, target).as_uri()
+                clips[role], audio[role] = {"script": script, "url": url, "mediaType": target.media_type}, data
         except (OSError, RuntimeError, ValueError, SubprocessError) as error:
             return {"error": str(error)}
-        if position_id:
-            # Applying uses exactly the clips the user generated and listened to.
-            self._generated = {
-                "position": position_id,
-                "question": question_id,
-                "audio": {name: base64.b64decode(clip["audio"]) for name, clip in clips.items()},
-            }
+        # Applying uses exactly the clips the user generated and listened to.
+        self._generated = {"position": position_id, "question": question_id, "audio": audio}
         return {**clips, "voice": voice.model.label}
 
     def _installer(self) -> Installer:

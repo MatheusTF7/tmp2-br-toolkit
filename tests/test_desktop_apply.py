@@ -60,6 +60,36 @@ class DesktopApplyTests(unittest.TestCase):
             "audio": {name: vorbis_stub() + name.encode() for name in names},
         }
 
+    def test_generated_preview_uses_slot_formats_and_cache_urls_then_applies(self):
+        calls = []
+
+        class Voice:
+            class model:
+                label, key, identity = "Voz falsa", "falsa", "falsa:1"
+
+        class Generator:
+            def synthesize(self, script, target):
+                calls.append((script, target))
+                return vorbis_stub() + script.encode()
+
+        self.api._voices.active_model = lambda: Voice()
+        self.api._generator = lambda manager: Generator()
+        slot = self.api._current_discovery().slot_maps["cometa"]
+        result = self.api.generate_preview_narration("cometa", self.question["id"])
+        self.assertNotIn("error", result)
+        self.assertEqual([target for _, target in calls], [slot.narration.format, slot.introduction.format])
+        for role in ("narration", "introduction"):
+            clip = result[role]
+            self.assertTrue(clip["url"].startswith("file:///"))
+            self.assertNotIn("audio", clip)
+            cached = self.api._audio_cache.path(clip["script"], "falsa:1", calls[0][1] if role == "narration" else calls[1][1])
+            self.assertEqual(cached.read_bytes(), self.api._generated["audio"][role])
+        self.assertEqual(self.pristine, self.snapshot())
+        narration = self.api._generated["audio"]["narration"]
+        applied = self.api.apply_preview("cometa", self.question["id"])
+        self.assertNotIn("error", applied)
+        self.assertEqual(self.tree.narration_audio("cometa").read_bytes(), narration)
+
     def test_status_before_any_change_warns_about_a_folder_without_the_game_executable(self):
         status = self.api.get_apply_status()
         self.assertEqual(status["slots"], [])

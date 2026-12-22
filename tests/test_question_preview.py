@@ -1,4 +1,3 @@
-import base64
 import json
 import shutil
 import tempfile
@@ -47,15 +46,15 @@ class QuestionPreviewTests(unittest.TestCase):
         self.assertEqual(preview["current"]["correctIndex"], 1)
         self.assertEqual(preview["replacement"], self.question)
         self.assertNotEqual(preview["replacement"]["prompt"], preview["replacement"]["narrationScript"])
-        self.assertEqual(base64.b64decode(preview["originalAudio"]), self.tree.narration_audio("brisa").read_bytes())
-        self.assertNotIn("introductionAudio", preview)
+        self.assertEqual(preview["originalAudioUrl"], self.tree.narration_audio("brisa").resolve().as_uri())
+        self.assertNotIn("introductionAudioUrl", preview)
         self.assertEqual(snapshot(self.tree.root), before)
 
     def test_preview_carries_the_introduction_audio_separately(self):
         self.tree.intro_audio("cometa").write_bytes(self.tree.audio + b"abertura")
         preview = build_preview(self.inventory, "cometa", self.question)
         self.assertEqual(preview["current"]["introduction"]["script"], "Prepare o passaporte para uma viagem rápida.")
-        self.assertEqual(base64.b64decode(preview["introductionAudio"]), self.tree.audio + b"abertura")
+        self.assertEqual(preview["introductionAudioUrl"], self.tree.intro_audio("cometa").resolve().as_uri())
 
     def test_bundled_catalog_and_visible_example_can_be_imported(self):
         bundled = load_catalog(BUNDLED_CATALOG)
@@ -97,8 +96,8 @@ class QuestionPreviewTests(unittest.TestCase):
         discovery = discover_positions(inventory)
         self.assertEqual(len(discovery["positions"]), 4)
         preview = build_preview(inventory, "duna", load_catalog(example / "catalogo.json")[0], discovery=discovery)
-        self.assertGreater(len(base64.b64decode(preview["originalAudio"])), len(self.tree.audio))
-        self.assertIn("introductionAudio", preview)
+        self.assertTrue(preview["originalAudioUrl"].startswith("file:///"))
+        self.assertIn("introductionAudioUrl", preview)
 
 
 if __name__ == "__main__":

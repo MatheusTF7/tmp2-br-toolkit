@@ -1,6 +1,5 @@
 """Validate the independent catalog and build a read-only preview against an installation."""
 
-import base64
 import json
 from pathlib import Path
 
@@ -96,9 +95,8 @@ def build_preview(inventory: dict, position_id: str, question: dict, *, discover
     root = Path(inventory["root"])
     files = set(inventory["files"])
     audio_path = listed_file(root, files, position["audio"])
-    audio = base64.b64encode(audio_path.read_bytes()).decode("ascii")
-    preview = {"current": position, "replacement": question, "originalAudio": audio}
+    # The interface plays the game's own files by a local URL; nothing is copied or encoded.
+    preview = {"current": position, "replacement": question, "originalAudioUrl": audio_path.as_uri()}
     if introduction := position.get("introduction"):
-        intro_path = listed_file(root, files, introduction["audio"])
-        preview["introductionAudio"] = base64.b64encode(intro_path.read_bytes()).decode("ascii")
+        preview["introductionAudioUrl"] = listed_file(root, files, introduction["audio"]).as_uri()
     return preview

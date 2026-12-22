@@ -134,14 +134,13 @@
 
       const current = result.current;
       renderQuestion('current', current);
-      const audioType = current.audioType || 'audio/wav';
       currentScriptPanel.hidden = !current.narrationScript;
       currentScript.textContent = current.narrationScript || '';
-      originalAudio.src = `data:${audioType};base64,${result.originalAudio}`;
+      originalAudio.src = result.originalAudioUrl;
       introduction.hidden = !current.introduction;
       if (current.introduction) {
         introductionScript.textContent = current.introduction.script;
-        introductionAudio.src = `data:${audioType};base64,${result.introductionAudio}`;
+        introductionAudio.src = result.introductionAudioUrl;
       }
       renderQuestion('replacement', result.replacement);
       document.querySelector('#replacement-script').textContent = result.replacement.narrationScript;
@@ -159,7 +158,7 @@
   });
 
   function showGeneratedClip(player, clip) {
-    player.src = `data:${clip.mediaType};base64,${clip.audio}`;
+    player.src = clip.url;
     player.hidden = false;
   }
 

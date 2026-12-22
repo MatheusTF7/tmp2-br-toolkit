@@ -57,6 +57,9 @@ function renderModel() {
   voiceName.textContent = model.label;
   voiceSize.textContent = `${(model.total / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`;
   voiceDescription.hidden = false;
+  const voiceCredits = document.querySelector('#voice-credits');
+  voiceCredits.textContent = model.credits || '';
+  voiceCredits.hidden = !model.credits;
   voiceStatus.textContent = downloading ? 'Baixando e verificando os arquivos…' : installed ? 'Instalado' : 'Disponível para download';
   voiceProgress.hidden = !downloading;
   voiceProgress.max = model.total;

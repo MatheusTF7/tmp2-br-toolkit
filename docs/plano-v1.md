@@ -148,7 +148,7 @@ Tudo isso com histórico, recuperação após falha e um executável distribuív
 - `audio_cache.py`: a chave é `sha256(roteiro, identidade da voz, filtro, formato alvo)`. A identidade da voz é `chave:hash dos pesos`.
 - Uma edição na fala gera uma chave nova, então o cache se invalida sozinho. Um arquivo danificado é descartado e sintetizado de novo. Limpar o cache só remove clipes.
 - A API desktop carrega cada voz uma vez por sessão e consulta o cache antes de sintetizar. Na máquina local: cerca de 0,8 s para carregar a voz, 0,2 s por síntese e 6 ms quando o clipe vem do cache.
-- Pendente: a interface receber a URL local em vez de base64.
+- A interface recebe a URL local do cache em vez de base64.
 
 **Biblioteca na interface** (concluído)
 
@@ -160,9 +160,9 @@ Tudo isso com histórico, recuperação após falha e um executável distribuív
 - A interface foi dividida em `installation.js`, `library.js` e `shuffle.js`. Os scripts novos ficam em escopo próprio para evitar colisões de nomes.
 - Coberto por testes da API e por um teste de ponta a ponta numa janela real: criar, validar, aprovar, editar, importar e filtrar na Biblioteca, depois aplicar e restaurar pelo Mix Shuffle. A janela precisa estar visível, porque o WebView2 não carrega mídia numa janela oculta.
 
-**Pendente na v0.4**
+**Pendente na v0.4 (resolvido)**
 
-- A prévia do Mix Shuffle ainda recebe os áudios em base64. Pode passar a usar a URL do cache, como a Biblioteca.
+- Resolvido: a troca de teste usa o formato de cada faixa registrado no `SlotMap` e recebe os áudios gerados e os originais por URL local, sem base64. Só a amostra curta da voz, em Modelos, continua em base64.
 
 ## v0.5: Fix Questions (Fase 2) (concluído)
 
@@ -270,7 +270,7 @@ Montar o esqueleto já na v0.2–v0.4 e preencher a cada versão:
 - **Build:** `packaging/build.ps1` gera `dist\TMP2 BR Toolkit` com o PyInstaller (`onedir`, spec em `packaging/tmp2-br-toolkit.spec`), com o ffmpeg do `imageio-ffmpeg`, o onnxruntime e o Piper com os dados do eSpeak NG. O zip tem cerca de 110 MB. Os modelos continuam sendo baixados pelo app.
 - **Verificações na abertura:** sem WebView2, o app explica o que falta e fecha. `--self-test [arquivo] [--voice modelo]` confere a interface, o catálogo, o ffmpeg, o onnxruntime, o Piper e o WebView2 no executável e, com uma voz, sintetiza um Ogg 44,1 kHz mono. O build para se o autoteste falhar.
 - **Robustez:** log em `%LOCALAPPDATA%\TMP2 BR Toolkit\logs` com rotação; exceções do Python e da interface vão para o log. Um erro na interface mostra um aviso com "Copiar diagnóstico". O relatório troca caminhos, nome de usuário e e-mails por rótulos. Aparência ganhou "Sobre e diagnóstico".
-- **Licenças:** `tools/third_party.py` coleta as licenças de todas as dependências de execução no pacote e falha se faltar alguma. O levantamento está em [licencas.md](licencas.md). A toolkit é GPL-3.0-or-later (`LICENSE`). Pendente: conferir a base "hifi_tts_92" da voz Faber.
+- **Licenças:** `tools/third_party.py` coleta as licenças de todas as dependências de execução no pacote e falha se faltar alguma. O levantamento está em [licencas.md](licencas.md). A toolkit é GPL-3.0-or-later (`LICENSE`). A voz Faber vem de uma base treinada no Hi-Fi TTS (CC BY 4.0): o crédito aparece na tela Modelos.
 - **Release:** `tools/audit_repo.py` confere o índice do Git e os arquivos novos não ignorados (mídia e contêineres do jogo, bancos, modelos, builds, pastas de dados, arquivos grandes, caminhos pessoais, nome de usuário e e-mail do Git). O guia de uso está no README e no `LEIA-ME.txt` do pacote, e o passo a passo em [release-checklist.md](release-checklist.md).
 
 ---
