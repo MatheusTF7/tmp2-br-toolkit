@@ -67,6 +67,10 @@ class Discovery:
     positions: list[dict] = field(default_factory=list)
     blocked: list[dict] = field(default_factory=list)
     slot_maps: dict[str, SlotMap] = field(default_factory=dict)
+    roles: dict | None = None
+    """Which catalog fields hold the prompt, the script and the introduction, and the narration
+    track name. Saved by the caller and given back as ``hints``: once the toolkit puts questions
+    whose script equals the prompt in every position that told them apart, only the hints can."""
 
     def to_json(self) -> dict:
         return {"positions": self.positions, "blocked": self.blocked}
@@ -278,20 +282,37 @@ def _primary_track(samples: list[_Sample]) -> str | None:
     return anchors.pop() if len(anchors) == 1 else None
 
 
-def _resolve(samples: list[_Sample], catalog: FileRef):
+def _hinted(found: str | None, hint: str | None, field_sets: list) -> str | None:
+    """The inferred field, or the remembered one when inference is ambiguous and it still fits."""
+    if found is not None or not hint or not field_sets:
+        return found
+    return hint if all(hint in fields for fields in field_sets) else None
+
+
+def _resolve(samples: list[_Sample], catalog: FileRef, hints: dict | None = None):
     if not samples:
-        return [], [], {}
+        return [], [], {}, None
+    hints = hints or {}
     primary = _primary_track(samples)
+    if primary is None and hints.get("primary") and all(hints["primary"] in sample.voices for sample in samples):
+        primary = hints["primary"]
     main_links = [sample.voices[primary] for sample in samples if primary in sample.voices]
-    script_field = _shared_field(link.fields for link in main_links)
-    prompt_field = _shared_field(
-        link.fields - {script_field} for link in main_links if script_field and len(link.fields) > 1
+    script_field = _hinted(
+        _shared_field(link.fields for link in main_links), hints.get("script"), [link.fields for link in main_links]
     )
-    intro_field = _shared_field(
+    prompt_sets = [link.fields - {script_field} for link in main_links if script_field and len(link.fields) > 1]
+    prompt_field = _shared_field(prompt_sets)
+    if prompt_field is None and hints.get("prompt") and hints["prompt"] != script_field:
+        prompt_field = _hinted(None, hints["prompt"], prompt_sets) if prompt_sets else (
+            hints["prompt"] if all(isinstance(sample.row.get(hints["prompt"]), str) for sample in samples) else None
+        )
+    intro_sets = [
         link.fields - {script_field, prompt_field}
         for sample in samples if primary in sample.voices
         for name, link in sample.voices.items() if name != primary
-    )
+    ]
+    intro_field = _hinted(_shared_field(intro_sets), hints.get("intro"), intro_sets)
+    roles = {"primary": primary, "script": script_field, "prompt": prompt_field, "intro": intro_field}
 
     formats = Counter(sample.voices[primary].track.format for sample in samples if primary in sample.voices)
     usual_format = formats.most_common(1)[0][0] if formats else None
@@ -359,10 +380,10 @@ def _resolve(samples: list[_Sample], catalog: FileRef):
             intro_key=intro_key,
             introduction=introduction.track if introduction else None,
         )
-    return positions, blocked, slot_maps
+    return positions, blocked, slot_maps, roles if slot_maps else None
 
 
-def discover_installation(inventory: dict) -> Discovery:
+def discover_installation(inventory: dict, hints: dict | None = None) -> Discovery:
     """Resolve question and audio roles in the unique largest linked catalog."""
     root = Path(inventory["root"])
     files = set(inventory["files"])
@@ -393,9 +414,9 @@ def discover_installation(inventory: dict) -> Discovery:
             continue
         samples.append(_Sample(slot_id, row_path, row, answer, voices))
 
-    positions, unresolved, slot_maps = _resolve(samples, catalog)
+    positions, unresolved, slot_maps, roles = _resolve(samples, catalog, hints)
     positions.sort(key=lambda item: (item["prompt"] == item["narrationScript"], "introduction" not in item))
-    return Discovery(positions, blocked + unresolved, slot_maps)
+    return Discovery(positions, blocked + unresolved, slot_maps, roles)
 
 
 def discover_local_position(inventory: dict) -> dict:

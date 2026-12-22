@@ -220,6 +220,39 @@ class Installer:
         self.journal_path.unlink()
         return {"result": "rolled_back", "files": rolled_back}
 
+    def diverged(self) -> list[str]:
+        """Captured files that are neither original nor as the toolkit left them (a game update?)."""
+        applied = self.applied()
+        return sorted(
+            path for path, original in self.store.originals().items()
+            if self._current(path) not in {original, applied.get(path)}
+        )
+
+    def new_baseline(self) -> dict:
+        """Adopt the game's current version after it changed outside the toolkit.
+
+        Files the toolkit still holds as it left them go back to their originals, so no position
+        mixes versions; the changed files become the new originals. The toolkit's positions are
+        cleared, and the previous manifest is archived.
+        """
+        if self.pending_journal():
+            raise ApplyError("Há uma aplicação interrompida. Recupere-a antes de criar uma nova linha de base.")
+        diverged = self.diverged()
+        if not diverged:
+            raise ApplyError("Nenhum arquivo mudou fora da toolkit. Não é preciso uma nova linha de base.")
+        originals = self.store.originals()
+        self.ensure_game_closed(sorted(originals))
+        state = self.state()
+        kept = [path for path in originals if path not in diverged]
+        restored = self.store.restore(state["files"], paths=kept) if kept else []
+        archive = self.store.rebase(diverged)
+        state["files"] = {}
+        state["slots"] = {}
+        state["log"].append({"action": "new-baseline", "at": _now(), "rebased": diverged, "restored": restored,
+                             "archive": archive.name})
+        self._write_json(self.state_path, state)
+        return {"rebased": diverged, "restored": restored}
+
     def restore(self, *, force: bool = False) -> list[str]:
         """Put every original back and forget which questions were applied."""
         if self.pending_journal():

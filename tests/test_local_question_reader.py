@@ -156,6 +156,38 @@ class LocalQuestionReaderTests(unittest.TestCase):
         self.assertEqual(discovery["positions"], [])
         self.assertIn("Nenhum catálogo", self.reason(discovery, "PT-BR"))
 
+    def same_script_everywhere(self):
+        """What the toolkit leaves after putting prompt-equals-script questions in every position."""
+        data = self.tree.read_catalog()
+        layout = self.tree.layout
+        for row in data[layout.rows_key]:
+            row[layout.script_key] = row[layout.prompt_key]
+        self.tree.write_catalog(data)
+        for slot in DEFAULT_SLOTS:
+            links = self.tree.read_links(slot.id)
+            for entry in links:
+                if entry[layout.link_script_key] == slot.script:
+                    entry[layout.link_script_key] = slot.prompt
+            self.tree.write_links(slot.id, links)
+
+    def test_remembered_roles_resolve_positions_that_no_longer_tell_the_fields_apart(self):
+        roles = discover_installation(inventory_folder(self.tree.root)).roles
+        self.assertEqual(set(roles), {"primary", "script", "prompt", "intro"})
+        self.same_script_everywhere()
+        inventory = inventory_folder(self.tree.root)
+
+        self.assertEqual(discover_installation(inventory).slot_maps, {})
+        remembered = discover_installation(inventory, hints=roles)
+        self.assertEqual(sorted(remembered.slot_maps), sorted(slot.id for slot in DEFAULT_SLOTS))
+        self.assertEqual(remembered.roles, roles)
+        slot = remembered.slot_maps["brisa"]
+        self.assertEqual((slot.prompt_key, slot.script_key), (roles["prompt"], roles["script"]))
+
+    def test_hints_that_do_not_fit_the_files_are_ignored(self):
+        self.same_script_everywhere()
+        wrong = {"primary": "voz", "script": "inexistente", "prompt": "outro", "intro": None}
+        self.assertEqual(discover_installation(inventory_folder(self.tree.root), hints=wrong).slot_maps, {})
+
     def test_blocks_ambiguous_audio_link_with_a_reason(self):
         entries = self.tree.read_links("brisa")
         self.tree.write_links("brisa", entries + entries)

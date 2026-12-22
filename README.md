@@ -6,7 +6,7 @@ Plano de retomada de 21/12/2026 · Nome do repositório `tmp2-br-toolkit`
 
 Criar uma ferramenta local para revisar e renovar as perguntas de Trivia Murder Party 2 em português brasileiro. O jogador escolhe uma lista e o tamanho do lote. O programa sorteia perguntas aprovadas, mostra o que vai mudar e, mediante confirmação, substitui apenas posições compatíveis. O catálogo do programa pode crescer sem aumentar o número de posições do jogo.
 
-**Estado atual** — Fase 1, prova controlada. A janela desktop lê e salva o inventário local e mostra as posições do TMP2 em PT-BR com vínculos reconhecidos entre catálogo, pergunta, gabarito e áudio. A prévia gera a narração e a introdução localmente e, com confirmação explícita, aplica a troca de uma pergunta e restaura os originais. O Fix Questions encontra problemas nas perguntas originais e aplica correções aprovadas em várias posições de uma vez. O Mix Shuffle sorteia lotes de perguntas aprovadas, gera os áudios em segundo plano e registra o histórico de cada lote aplicado. O plano até a v1 está em [docs/plano-v1.md](docs/plano-v1.md).
+**Estado atual** — Fase 1, prova controlada. A janela desktop lê e salva o inventário local e mostra as posições do TMP2 em PT-BR com vínculos reconhecidos entre catálogo, pergunta, gabarito e áudio. A prévia gera a narração e a introdução localmente e, com confirmação explícita, aplica a troca de uma pergunta e restaura os originais. O Fix Questions encontra problemas nas perguntas originais e aplica correções aprovadas em várias posições de uma vez. O Mix Shuffle sorteia lotes de perguntas aprovadas, gera os áudios em segundo plano e registra o histórico de cada lote aplicado. O Histórico reproduz lotes anteriores, e a Instalação oferece uma nova linha de base quando o jogo é atualizado. O plano até a v1 está em [docs/plano-v1.md](docs/plano-v1.md).
 
 ## Executar no Windows
 
@@ -57,6 +57,14 @@ Se a posição tiver introdução, a prévia gera e oferece os dois áudios sepa
 5. **Aplicar lote** grava tudo de uma vez, com a mesma confirmação e recuperação da troca de teste. O lote novo substitui o anterior. Só depois da gravação completa a toolkit registra o lote (data, semente, filtros, perguntas e revisões) e atualiza a quantidade de aplicações e a última saída de cada pergunta. **Restaurar originais** não apaga o histórico.
 
 A prioridade do sorteio é: perguntas nunca aplicadas (as mais novas primeiro), depois as aplicadas menos vezes e, por fim, as que estão há mais tempo fora do jogo. Empates são decididos pela semente. A troca de teste de uma posição continua disponível no mesmo cartão de antes.
+
+### Histórico e reprodução de lotes
+
+Em **Histórico**, cada lote, troca de teste e reprodução aplicada aparece com a data, a semente, os filtros e, por posição, a pergunta e a revisão gravadas. O lote que está no jogo fica marcado. **Reproduzir este lote** abre no Mix Shuffle a prévia com as mesmas posições, perguntas e revisões, mesmo que a pergunta tenha sido editada depois. Gere os áudios e aplique como num lote novo.
+
+### Atualização do jogo e nova linha de base
+
+Se arquivos que a toolkit alterou mudarem por fora, por exemplo numa atualização da Steam ou em "verificar integridade", o menu lateral mostra **Jogo mudou: revisar**. Novas trocas ficam bloqueadas, e **Instalação** lista os arquivos. **Adotar a versão atual como nova linha de base** transforma os arquivos alterados nos novos originais. Os outros arquivos alterados pela toolkit voltam ao original, para nenhuma posição misturar versões, e as perguntas da toolkit saem do jogo. O histórico e a cópia anterior dos originais são mantidos. Depois, sorteie ou reproduza um lote de novo.
 
 ### Corrigir perguntas do jogo (Fix Questions)
 
@@ -228,7 +236,7 @@ Os arquivos vetoriais da identidade visual estão em [assets/brand](assets/brand
 
 Usar o [mockup interativo V4.1](docs/mockups/tmp2-br-v4.1.html) desde a primeira janela como referência para o layout, a identidade visual e a navegação. Para explorá-lo, abra o arquivo HTML localmente no navegador. Ele funciona offline, sem servidor ou instalação.
 
-- O menu lateral fica fixo durante a rolagem e se compacta em janelas estreitas. **Biblioteca** reúne a revisão e a aprovação das perguntas. **Mix Shuffle** disponibiliza a prévia e a troca de teste. **Fix Questions** corrige as perguntas originais. **Histórico** aparece como fluxo em desenvolvimento.
+- O menu lateral fica fixo durante a rolagem e se compacta em janelas estreitas. **Biblioteca** reúne a revisão e a aprovação das perguntas. **Mix Shuffle** disponibiliza a prévia e a troca de teste. **Fix Questions** corrige as perguntas originais. **Histórico** lista os lotes aplicados e os reproduz.
 - A aparência inicial usa **Pergaminho clássico** e **Listras planas**. Em **Aparência**, combine os três temas dos cartões com os dois fundos. As escolhas são aplicadas na hora e recuperadas ao reabrir a janela.
 
 O mockup é documentação de design. Os dados e modelos são fictícios, as ações são simuladas e recarregar a página reinicia a demonstração. As regras de validação, aplicação e restauração descritas neste README continuam valendo para a implementação.

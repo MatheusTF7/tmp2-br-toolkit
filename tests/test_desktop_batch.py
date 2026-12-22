@@ -32,7 +32,7 @@ class FakeGenerator:
         )
 
 
-class DesktopBatchTests(unittest.TestCase):
+class BatchCase(unittest.TestCase):
     def setUp(self):
         workspace = Path(tempfile.mkdtemp(prefix="toolkit-batch-"))
         self.addCleanup(shutil.rmtree, workspace, onexc=self.make_writable)
@@ -94,6 +94,8 @@ class DesktopBatchTests(unittest.TestCase):
     def installed(self):
         return {slot["position"]: slot["question"] for slot in self.api.get_apply_status()["slots"]}
 
+
+class DesktopBatchTests(BatchCase):
     def test_draw_is_only_a_preview(self):
         preview = self.draw()
         self.assertEqual((preview["requested"], preview["drawn"], preview["missing"]), (3, 3, 0))
@@ -223,3 +225,83 @@ class ConcurrentStartTests(unittest.TestCase):
         self.addCleanup(api._library.close)
         self.assertEqual(errors, [])
         self.assertEqual(len({id(store) for store in stores}), 1)
+
+
+class HistoryTests(BatchCase):
+    def items(self, batch):
+        return {item["position"]: item["question"] for item in batch["items"]}
+
+    def test_lists_batches_and_marks_the_installed_one(self):
+        self.apply(self.draw(seed="um"))
+        self.apply(self.draw(size=2, seed="dois"))
+        batches = self.api.history_list()["batches"]
+        self.assertEqual([batch["seed"] for batch in batches], ["dois", "um"])
+        self.assertEqual([batch["installed"] for batch in batches], [True, False])
+        item = batches[1]["items"][0]
+        self.assertEqual((item["revision"], item["outdated"], item["applications"]), (1, False, 1))
+        self.assertTrue(item["prompt"])
+
+    def test_reproduce_puts_back_the_same_questions_and_revisions(self):
+        self.apply(self.draw(seed="um"))
+        first = self.api.history_list()["batches"][0]
+        self.apply(self.draw(size=2, seed="dois"))
+        edited = first["items"][0]
+        old_prompt = edited["prompt"]
+        self.store.update(edited["question"], {"prompt": old_prompt + " (revisada)"})
+
+        preview = self.api.history_reproduce(first["id"])
+        self.assertNotIn("error", preview)
+        self.assertEqual(preview["reproduces"]["id"], first["id"])
+        entering = {change["position"]: change["question"] for change in preview["changes"] if change["kind"] == "question"}
+        self.assertEqual({slot: question["id"] for slot, question in entering.items()}, self.items(first))
+        self.assertTrue(entering[edited["position"]]["outdated"])
+        self.apply(preview)
+
+        self.assertEqual(self.installed(), self.items(first))
+        prompts = {position["id"]: position["prompt"] for position in self.api.get_preview_positions()["positions"]}
+        self.assertEqual(prompts[edited["position"]], old_prompt)
+        newest = self.api.history_list()["batches"][0]
+        self.assertEqual((newest["seed"], newest["settings"]["reproduces"], newest["installed"]), ("um", first["id"], True))
+
+    def test_reproduce_refuses_archived_questions_and_unknown_batches(self):
+        self.apply(self.draw(seed="um"))
+        batch = self.api.history_list()["batches"][0]
+        self.store.archive(batch["items"][0]["question"])
+        self.assertIn("arquivada", self.api.history_reproduce(batch["id"])["error"])
+        self.assertIn("não encontrado", self.api.history_reproduce("nenhum")["error"])
+
+    def test_new_baseline_after_a_game_update(self):
+        self.apply(self.draw(seed="um"))
+        catalog = self.tree.relative(self.tree.catalog)
+        updated = self.pristine[catalog] + b"\n"
+        self.tree.catalog.write_bytes(updated)
+        status = self.api.get_apply_status()
+        self.assertEqual(status["diverged"], [catalog])
+        self.assertIn("nova linha de base", self.api.shuffle_draw({"size": 1, "seed": "dois"})["error"])
+
+        result = self.api.new_baseline()
+        self.assertNotIn("error", result)
+        self.assertEqual(result["status"]["diverged"], [])
+        self.assertEqual(result["status"]["slots"], [])
+        self.assertEqual(self.snapshot(), {**self.pristine, catalog: updated})
+        self.assertTrue(all(item["lastRemovedAt"] for item in self.store.application_stats().values()))
+        self.assertIn("Nenhum arquivo mudou", self.api.new_baseline()["error"])
+
+
+class RememberedRolesTests(BatchCase):
+    def test_roles_are_saved_on_the_first_reading_and_keep_positions_readable(self):
+        self.api.get_preview_positions()
+        saved = self.api._read_roles(self.api._roles_path())
+        self.assertEqual(set(saved), {"primary", "script", "prompt", "intro"})
+        # Questions whose script equals the prompt in every position that told the fields apart.
+        same = [item for item in self.store.list_questions() if item["prompt"] == item["narrationScript"]]
+        positions = {position["id"]: position for position in self.api.get_preview_positions()["positions"]}
+        divergent = [slot for slot, position in positions.items() if position["prompt"] != position["narrationScript"]]
+        self.assertGreaterEqual(len(same), len(divergent))
+        for slot, item in zip(divergent, same, strict=False):
+            question = self.store.as_catalog_question(item["id"])
+            self.api._generated = {"position": slot, "question": item["id"], "audio": {
+                name: vorbis_stub() + name.encode() for name in (["narration", "introduction"] if positions[slot].get("introduction") else ["narration"])
+            }}
+            self.assertNotIn("error", self.api.apply_preview(slot, question["id"]))
+        self.assertEqual(len(self.api.get_preview_positions()["positions"]), 4)

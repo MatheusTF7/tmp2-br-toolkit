@@ -16,6 +16,14 @@ const divergedText = document.querySelector('#diverged-text');
 const divergedList = document.querySelector('#diverged-list');
 const forceAction = document.querySelector('#force-action');
 const changesStatus = document.querySelector('#changes-status');
+const baseline = document.querySelector('#baseline');
+const baselineText = document.querySelector('#baseline-text');
+const baselineList = document.querySelector('#baseline-list');
+const baselineStart = document.querySelector('#baseline-start');
+const baselineConfirm = document.querySelector('#baseline-confirm');
+const baselineClosed = document.querySelector('#baseline-closed');
+const baselineConfirmButton = document.querySelector('#baseline-confirm-button');
+const baselineCancel = document.querySelector('#baseline-cancel');
 
 const applyPanel = document.querySelector('#apply-panel');
 const applyStart = document.querySelector('#apply-start');
@@ -51,6 +59,9 @@ function renderButtons() {
   restoreCancel.disabled = writing;
   recoverButton.disabled = writing;
   forceAction.disabled = writing;
+  baselineStart.disabled = writing;
+  baselineConfirmButton.disabled = writing || !baselineClosed.checked;
+  baselineCancel.disabled = writing;
 }
 
 function renderStatus(next) {
@@ -63,9 +74,13 @@ function renderStatus(next) {
   }
 
   const count = applyState.slots.length;
+  const changedOutside = applyState.diverged || [];
   if (applyState.pending) {
     installChip.dataset.state = 'pending';
     installChip.textContent = 'Recuperação pendente';
+  } else if (changedOutside.length) {
+    installChip.dataset.state = 'pending';
+    installChip.textContent = 'Jogo mudou: revisar';
   } else if (count) {
     installChip.dataset.state = 'applied';
     installChip.textContent = `${count} troca(s) aplicada(s)`;
@@ -84,6 +99,15 @@ function renderStatus(next) {
   }));
   copyWarning.hidden = !applyState.copyWarning;
   applyCopyWarning.hidden = !applyState.copyWarning;
+  baseline.hidden = changedOutside.length === 0;
+  if (baseline.hidden) closeConfirmation(baselineConfirm, baselineClosed);
+  baselineText.textContent = `${changedOutside.length} arquivo(s) mudaram fora da toolkit, provavelmente numa atualização do jogo `
+    + 'ou em "verificar integridade". Novas trocas ficam bloqueadas até você adotar a versão atual como nova linha de base:';
+  baselineList.replaceChildren(...changedOutside.map(path => {
+    const item = document.createElement('li');
+    item.textContent = path;
+    return item;
+  }));
   recovery.hidden = !applyState.pending;
   if (applyState.pending) {
     recoveryText.textContent = `Uma troca (${applyState.pending.positions.join(", ")}) foi interrompida antes de terminar. `
@@ -221,6 +245,27 @@ recoverButton.addEventListener('click', async () => {
 forceAction.addEventListener('click', async () => {
   const method = pendingForce === 'restore' ? 'restore_originals' : 'recover_installation';
   await write(method, [true], changesStatus, () => 'Operação concluída após revisão.');
+});
+
+baselineStart.addEventListener('click', () => {
+  baselineConfirm.hidden = false;
+  changesStatus.textContent = '';
+  baselineClosed.focus();
+  renderButtons();
+});
+
+baselineCancel.addEventListener('click', () => {
+  closeConfirmation(baselineConfirm, baselineClosed);
+  renderButtons();
+});
+
+baselineClosed.addEventListener('change', renderButtons);
+
+baselineConfirmButton.addEventListener('click', async () => {
+  closeConfirmation(baselineConfirm, baselineClosed);
+  await write('new_baseline', [], changesStatus, result =>
+    `Nova linha de base criada: ${result.rebased.length} arquivo(s) adotado(s) como originais, `
+    + `${result.restored.length} devolvido(s) ao original.`);
 });
 
 window.addEventListener('toolkit-pagechange', () => {

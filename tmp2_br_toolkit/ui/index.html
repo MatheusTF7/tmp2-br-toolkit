@@ -12,6 +12,7 @@
   <script src="shuffle.js" defer></script>
   <script src="fixes.js" defer></script>
   <script src="batch.js" defer></script>
+  <script src="history.js" defer></script>
   <script src="voice-models.js" defer></script>
   <script src="apply.js" defer></script>
 </head>
@@ -26,7 +27,7 @@
       <button id="library-tab" data-page="library" aria-controls="library-page" type="button"><span aria-hidden="true">▤</span>Biblioteca</button>
       <button id="shuffle-tab" data-page="shuffle" aria-controls="shuffle-page" type="button"><span aria-hidden="true">⤨</span>Mix Shuffle</button>
       <button id="fixes-tab" data-page="fixes" aria-controls="fixes-page" type="button"><span aria-hidden="true">✎</span>Fix Questions</button>
-      <button type="button" disabled title="Histórico de trocas em desenvolvimento"><span aria-hidden="true">◷</span>Histórico</button>
+      <button id="history-tab" data-page="history" aria-controls="history-page" type="button"><span aria-hidden="true">◷</span>Histórico</button>
       <button id="models-tab" data-page="models" aria-controls="models-page" type="button"><span aria-hidden="true">⬡</span>Modelos</button>
       <button id="appearance-tab" data-page="appearance" aria-controls="appearance-page" type="button"><span aria-hidden="true">◐</span>Aparência</button>
     </nav>
@@ -68,6 +69,21 @@
         <p id="recovery-text"></p>
         <div class="actions">
           <button id="recover" class="primary" type="button">Recuperar</button>
+        </div>
+      </div>
+      <div id="baseline" class="notice" hidden>
+        <p id="baseline-text"></p>
+        <ul id="baseline-list" class="path"></ul>
+        <div class="actions">
+          <button id="baseline-start" class="primary" type="button">Adotar a versão atual como nova linha de base</button>
+        </div>
+        <div id="baseline-confirm" class="confirm" hidden>
+          <p>Os arquivos que mudaram fora da toolkit passam a ser os novos originais. Os outros arquivos alterados pela toolkit voltam ao original, e as perguntas da toolkit saem do jogo. O histórico e a cópia anterior dos originais são mantidos.</p>
+          <label class="check"><input id="baseline-closed" type="checkbox"> O jogo está fechado.</label>
+          <div class="actions">
+            <button id="baseline-confirm-button" class="primary" type="button" disabled>Confirmar nova linha de base</button>
+            <button id="baseline-cancel" type="button">Cancelar</button>
+          </div>
         </div>
       </div>
       <ul id="applied-list"></ul>
@@ -456,6 +472,21 @@
           <summary id="fix-revisions-summary">Revisões</summary>
           <ol id="fix-revision-list" class="revision-list"></ol>
         </details>
+      </section>
+    </div>
+    <div id="history-page" class="page" data-screen="history" hidden>
+      <header class="page-header">
+        <h1 tabindex="-1">Histórico</h1>
+        <p>Cada lote, troca de teste e reprodução aplicada fica registrado com a data, a semente, os filtros e a revisão de cada pergunta por posição. Reproduza um lote para colocar no jogo exatamente as mesmas perguntas.</p>
+      </header>
+      <section class="card" aria-labelledby="history-title">
+        <h2 id="history-title">Lotes aplicados</h2>
+        <p id="history-status" role="status" aria-live="polite"></p>
+        <p id="history-empty" hidden>Nenhum lote aplicado ainda. O histórico começa na primeira troca gravada no jogo.</p>
+        <ol id="history-list" class="history-list"></ol>
+        <div class="actions">
+          <button type="button" data-go="installation">Restaurar originais em Instalação</button>
+        </div>
       </section>
     </div>
     <div id="models-page" class="page" data-screen="models" hidden>

@@ -288,6 +288,18 @@ class LibraryStore:
             ).fetchall()
         return {status: 0 for status in STATUSES} | {row[0]: row[1] for row in rows}
 
+    def question_revision(self, question_id: str, number: int) -> dict:
+        """One stored revision in the format used by preview, narration and apply."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT * FROM revisions WHERE question_id = ? AND number = ?", (question_id, number)
+            ).fetchone()
+        if row is None:
+            raise LibraryError("Revisão não encontrada.")
+        content = self._revision_content(row)
+        question = {field: content[field] for field in CATALOG_FIELDS if content[field] is not None}
+        return {"id": question_id, "revision": number, **question}
+
     def as_catalog_question(self, question_id: str) -> dict:
         """The question in the format used by preview, narration and apply."""
         item = self.get(question_id)
@@ -454,7 +466,7 @@ class LibraryStore:
 
     def batches(self, limit: int = 50) -> list[dict]:
         with self._lock:
-            rows = self._db.execute("SELECT * FROM batches ORDER BY applied_at DESC, id LIMIT ?", (limit,)).fetchall()
+            rows = self._db.execute("SELECT * FROM batches ORDER BY applied_at DESC, rowid DESC LIMIT ?", (limit,)).fetchall()
             items = self._db.execute("SELECT * FROM batch_items").fetchall()
         by_batch: dict[str, list] = {}
         for item in items:

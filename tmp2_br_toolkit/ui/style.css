@@ -355,6 +355,15 @@ button.link:enabled:hover { background: none; color: var(--stamp); }
 #batch-rows .kind { display: block; color: var(--secondary); font-size: .82rem; }
 #batch-summary { font-weight: 600; }
 
+#baseline-list { margin: 8px 0 0; padding-left: 23px; }
+.history-list { margin: 14px 0 0; padding: 0; list-style: none; display: grid; gap: 14px; }
+.history-list > li { padding: 13px; background: var(--surface); border: 1px solid var(--rule); border-radius: 7px; }
+.history-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.history-head h3 { margin: 0; font-size: 1rem; }
+.history-meta { margin: 6px 0 0; color: var(--secondary); font-size: .9rem; }
+.history-list .data-table { margin-top: 10px; }
+.history-list .actions { margin-top: 10px; }
+
 @container (max-width: 570px) {
   #comparison, #preview-choices, .filters, .field-row, .fix-compare { grid-template-columns: 1fr; }
 }

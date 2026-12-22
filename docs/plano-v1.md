@@ -218,11 +218,26 @@ Tudo isso com histórico, recuperação após falha e um executável distribuív
 - Na instalação de teste, com as 5 perguntas do catálogo inicial aprovadas numa biblioteca temporária, sortear um lote de 5 leva 0,11 s.
 - O teste de ponta a ponta revelou uma condição de corrida: as primeiras chamadas da interface chegam ao mesmo tempo, e duas podiam abrir e migrar a biblioteca em paralelo. A abertura da biblioteca e a descoberta agora ficam atrás de uma trava. Um teste com 8 chamadas simultâneas falha 10 de 10 vezes sem a trava e passa com ela.
 
-## v0.7: Histórico e recuperação
+## v0.7: Histórico e recuperação (concluído)
 
-- **Tela Histórico:** lotes com data, filtros, semente e o vínculo entre pergunta e posição. Permite reproduzir um lote e restaurar.
-- **Divergência:** se o jogo mudar (atualização da Steam ou "verificar integridade"), o app bloqueia e oferece uma nova linha de base com um novo snapshot.
-- **Injeção de falhas nos testes:** erro no meio do `apply`, disco cheio, arquivo travado. O resultado esperado é sempre voltar ao último estado íntegro.
+- **Tela Histórico:** lotes, trocas de teste e reproduções com data, semente, filtros e, por posição, a pergunta, a revisão gravada, se há revisão mais nova e quantas vezes foi aplicada. O lote instalado fica marcado.
+- **Reproduzir um lote:** `history_reproduce` monta o plano com as mesmas posições, perguntas e **revisões gravadas** (`question_revision`) e o entrega à prévia do Mix Shuffle. Áudios e aplicação seguem o fluxo do lote. Reproduzir recusa perguntas arquivadas e posições que não existem mais ou mudaram de número de alternativas. A reprodução entra no histórico com `reproduces`.
+- **Divergência e nova linha de base:** `Installer.diverged()` lista os arquivos capturados que não estão nem originais nem como a toolkit os deixou. Enquanto houver divergência, sortear e reproduzir são recusados e a Instalação mostra o aviso. `new_baseline()` faz três coisas:
+  - devolve ao original os arquivos que a toolkit ainda tem como os deixou, para nenhuma posição misturar versões;
+  - arquiva o manifesto anterior em `baselines/` e esquece os originais dos arquivos alterados, que serão capturados de novo na próxima troca;
+  - limpa as posições da toolkit.
+
+  O histórico registra a saída das perguntas.
+- **Injeção de falhas nos testes:**
+  - disco cheio antes do journal;
+  - arquivo travado antes de gravar e no meio de uma troca com restauração;
+  - falha no último arquivo;
+  - restauração com arquivo em uso;
+  - queda durante o desfazer, concluída na recuperação;
+  - falha no meio da nova linha de base, que pode ser repetida.
+
+  Em todos os casos, a instalação termina no último estado íntegro.
+- **Papéis dos campos lembrados:** um teste intermitente mostrou que a descoberta dependia de posições com roteiro diferente do enunciado para saber qual campo é qual. Se a toolkit colocasse perguntas com roteiro igual ao enunciado em todas elas, **todas as posições sumiam**. Agora a descoberta devolve os papéis (`roles`), e a API os guarda em `roles.json`, junto do backup da instalação. Eles são usados só quando a dedução fica ambígua e só se ainda forem coerentes com os arquivos. O teste novo falha sem os papéis guardados.
 
 ## Trilha contínua: fluxo da interface
 

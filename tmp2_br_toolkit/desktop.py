@@ -43,6 +43,7 @@ from .inventory import (
 from .local_question_reader import discover_installation
 from .narration import VOICE_FILTER, NarrationGenerator, introduction_script
 from .question_preview import BUNDLED_CATALOG, build_preview, catalog_example
+from .safe_files import atomic_write
 from .shuffle import Candidate, Position, Settings, draw
 from .store import LibraryStore, original_hash
 from .voice_models import VoiceLibrary
@@ -369,8 +370,34 @@ class InstallationApi:
             return None
         with self._discovery_lock:
             if self._discovery is None:
-                self._discovery = discover_installation(self._inventory)
+                roles_path = self._roles_path()
+                hints = self._read_roles(roles_path)
+                discovery = discover_installation(self._inventory, hints=hints)
+                if roles_path is not None and discovery.roles and discovery.roles != hints:
+                    try:
+                        roles_path.parent.mkdir(parents=True, exist_ok=True)
+                        atomic_write(roles_path, json.dumps(discovery.roles, ensure_ascii=False).encode("utf-8"))
+                    except OSError:
+                        pass  # Only a hint for later readings; discovery itself succeeded.
+                self._discovery = discovery
             return self._discovery
+
+    def _roles_path(self) -> Path | None:
+        """Field roles learned from this installation, kept with its backup (never in the repository)."""
+        try:
+            return self._installer().store.directory / "roles.json"
+        except (ApplyError, OSError, RuntimeError, ValueError):
+            return None
+
+    @staticmethod
+    def _read_roles(path: Path | None) -> dict | None:
+        if path is None:
+            return None
+        try:
+            roles = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return roles if isinstance(roles, dict) else None
 
     def get_preview_positions(self):
         discovery = self._current_discovery()
@@ -434,6 +461,7 @@ class InstallationApi:
             state = installer.state()
             journal = installer.pending_journal()
             originals = installer.store.originals()
+            diverged = [] if journal else installer.diverged()
         except (OSError, RuntimeError, ValueError) as error:
             return {"available": False, "error": str(error)}
         slots = [
@@ -447,6 +475,7 @@ class InstallationApi:
             "originals": len(originals),
             "pending": {"positions": sorted(journal_slots(journal))} if journal else None,
             "copyWarning": self._looks_like_copy(),
+            "diverged": diverged,
         }
 
     def _pool_slots(self, slots: dict) -> dict[str, str]:
@@ -690,8 +719,7 @@ class InstallationApi:
         for slot_id, target in plan_draw["plan"].items():
             slot = discovery.slot_maps[slot_id]
             if target["kind"] == QUESTION:
-                question = self._store().as_catalog_question(target["id"])
-                tasks.extend(audio_targets(slot, question).values())
+                tasks.extend(audio_targets(slot, self._plan_question(target)).values())
             elif target["kind"] == CORRECTION:
                 item = self._store().get(target["id"])
                 if not item["keepsNarration"]:
@@ -704,6 +732,61 @@ class InstallationApi:
             return len(tasks)
         return sum(1 for script, target in tasks if self._audio_cache.get(script, identity, target) is None)
 
+    def _plan_preview(self, installer, discovery, original, placements, *, with_corrections, mode, seed, settings):
+        """Store the plan that ``shuffle_apply`` will write and describe it. ``placements`` maps
+        positions to ``(question, revision)``: the exact content each position receives."""
+        if installer.diverged():
+            raise ValueError("A instalação mudou fora da toolkit (atualização do jogo?). Crie uma nova linha de base em Instalação.")
+        store = self._store()
+        installed = {slot: item["question"] for slot, item in installer.state()["slots"].items()}
+        pool = {item["id"] for item in store.list_questions()}
+        corrections = self._approved_corrections(discovery, original)
+        plan = plan_batch(
+            {slot: question for slot, (question, _) in placements.items()}, installed, pool,
+            {slot: item["id"] for slot, item in corrections.items()}, with_corrections=with_corrections,
+        )
+        current = {position["id"]: position for position in discovery.positions}
+        revisions = {
+            slot: placements[slot][1] if target.kind == QUESTION else store.get(target.id)["revision"]
+            for slot, target in plan.items() if target.id
+        }
+
+        def describe(slot, target):
+            occupant = installed.get(slot)
+            entry = {
+                "position": slot, "kind": target.kind, "current": current.get(slot, {}).get("prompt"),
+                "leaving": store.get(occupant)["prompt"] if occupant else None,
+            }
+            if target.kind == QUESTION:
+                question = store.question_revision(target.id, revisions[slot])
+                entry["question"] = {"id": target.id, "prompt": question["prompt"], "topic": question.get("topic"),
+                                     "revision": revisions[slot], "outdated": store.get(target.id)["revision"] != revisions[slot]}
+            elif target.kind == CORRECTION:
+                entry["question"] = {"id": target.id, "prompt": corrections[slot]["prompt"], "topic": None}
+            return entry
+
+        changes = [describe(slot, target) for slot, target in sorted(plan.items())]
+        token = secrets.token_hex(8)
+        self._draw = {
+            "token": token,
+            "mode": mode,
+            "seed": seed,
+            "settings": settings,
+            "plan": {slot: {"kind": target.kind, "id": target.id, "revision": revisions.get(slot)} for slot, target in plan.items()},
+            "installed": installed,
+        }
+        tasks = self._audio_tasks(self._draw, discovery)
+        return {
+            "token": token,
+            "seed": seed,
+            "changes": changes,
+            "preserved": len(discovery.positions) - len(changes),
+            "audio": {"total": len(tasks), "pending": self._pending_audio(tasks)},
+        }
+
+    def _plan_question(self, target) -> dict:
+        return self._store().question_revision(target["id"], target["revision"])
+
     def shuffle_draw(self, settings):
         """Draw a batch and show what would change. Nothing is written or recorded."""
         def run():
@@ -712,7 +795,6 @@ class InstallationApi:
             installer, discovery, original = self._fix_context()
             store = self._store()
             stats = store.application_stats()
-            installed = {slot: item["question"] for slot, item in installer.state()["slots"].items()}
             active = set(self._pool_slots(installer.state()["slots"]).values())
             approved = store.list_questions(status="approved")
             candidates = [
@@ -735,47 +817,19 @@ class InstallationApi:
             )
             result = draw(candidates, positions, config)
             with_corrections = bool(settings.get("withCorrections", True))
-            corrections = self._approved_corrections(discovery, original)
-            plan = plan_batch(
-                dict(result.placements), installed, {item["id"] for item in approved},
-                {slot: item["id"] for slot, item in corrections.items()}, with_corrections=with_corrections,
+            placements = {slot: (question, store.get(question)["revision"]) for slot, question in result.placements}
+            preview = self._plan_preview(
+                installer, discovery, original, placements, with_corrections=with_corrections, mode="draw",
+                seed=result.seed, settings={**asdict(config), "seed": result.seed, "withCorrections": with_corrections},
             )
-            current = {position["id"]: position for position in discovery.positions}
-            questions = {item["id"]: item for item in approved}
-
-            def describe(slot, target):
-                occupant = installed.get(slot)
-                leaving = store.get(occupant)["prompt"] if occupant else None
-                entry = {"position": slot, "kind": target.kind, "current": current[slot]["prompt"], "leaving": leaving}
-                if target.kind == QUESTION:
-                    entry["question"] = {key: questions[target.id][key] for key in ("id", "prompt", "topic")}
-                elif target.kind == CORRECTION:
-                    entry["question"] = {"id": target.id, "prompt": corrections[slot]["prompt"], "topic": None}
-                return entry
-
-            changes = [describe(slot, target) for slot, target in sorted(plan.items())]
-            token = secrets.token_hex(8)
-            self._draw = {
-                "token": token,
-                "seed": result.seed,
-                "settings": {**asdict(config), "seed": result.seed, "withCorrections": with_corrections},
-                "plan": {slot: {"kind": target.kind, "id": target.id} for slot, target in plan.items()},
-                "installed": installed,
-                "revisions": {target.id: store.get(target.id)["revision"] for target in plan.values() if target.id},
-            }
-            tasks = self._audio_tasks(self._draw, discovery)
             return {
-                "token": token,
-                "seed": result.seed,
+                **preview,
                 "requested": result.requested,
                 "drawn": len(result.placements),
                 "missing": result.missing,
                 "heldBack": result.held_back,
                 "eligible": result.eligible,
                 "excluded": result.excluded,
-                "changes": changes,
-                "preserved": len(discovery.positions) - len(changes),
-                "audio": {"total": len(tasks), "pending": self._pending_audio(tasks)},
             }
 
         return self._library_call(run)
@@ -837,10 +891,15 @@ class InstallationApi:
             installed = {slot: item["question"] for slot, item in installer.state()["slots"].items()}
             if installed != planned["installed"]:
                 raise ValueError("A instalação mudou depois do sorteio. Sorteie de novo.")
-            for question_id, revision in planned["revisions"].items():
-                item = store.get(question_id)
-                if item["status"] != "approved" or item["revision"] != revision:
-                    raise ValueError("Uma pergunta do lote mudou ou perdeu a aprovação depois do sorteio. Sorteie de novo.")
+            for target in planned["plan"].values():
+                if not target["id"]:
+                    continue
+                item = store.get(target["id"])
+                if target["kind"] == CORRECTION or planned["mode"] == "draw":
+                    if item["status"] != "approved" or item["revision"] != target["revision"]:
+                        raise ValueError("Uma pergunta do lote mudou ou perdeu a aprovação depois do sorteio. Sorteie de novo.")
+                elif item["status"] == "archived":
+                    raise ValueError("Uma pergunta do lote foi arquivada. Desarquive-a para reproduzir o lote.")
             identity = self._voice_identity()
 
             def cached(script, target):
@@ -857,7 +916,7 @@ class InstallationApi:
                 if target["kind"] == ORIGINAL:
                     restore.append(slot)
                     continue
-                question = store.as_catalog_question(target["id"])
+                question = self._plan_question(target)
                 if target["kind"] == CORRECTION:
                     content = slot_content(slot, original(slot.catalog.path))
                     placements.append(correction_placement(slot, question, content, original, cached))
@@ -870,6 +929,75 @@ class InstallationApi:
         if "error" not in response:
             self._draw = None
         return response
+
+    # History -----------------------------------------------------------------------------------
+
+    def history_list(self):
+        def listing():
+            store = self._store()
+            installed = {}
+            if self._inventory is not None:
+                try:
+                    installed = {slot: item["question"] for slot, item in self._installer().state()["slots"].items()}
+                except (ApplyError, OSError, RuntimeError, ValueError):
+                    installed = {}
+            stats = store.application_stats()
+            batches = []
+            for batch in store.batches():
+                items = []
+                for item in batch["items"]:
+                    current = store.get(item["question"])
+                    revision = store.question_revision(item["question"], item["revision"])
+                    items.append({
+                        **item,
+                        "prompt": revision["prompt"],
+                        "topic": revision.get("topic"),
+                        "status": current["status"],
+                        "outdated": current["revision"] != item["revision"],
+                        "installed": installed.get(item["position"]) == item["question"],
+                        "applications": stats.get(item["question"], {}).get("count", 0),
+                    })
+                batches.append({**batch, "items": items, "installed": bool(items) and all(i["installed"] for i in items)})
+            return {"batches": batches}
+
+        return self._library_call(listing)
+
+    def history_reproduce(self, batch_id):
+        """Prepare the exact positions, questions and revisions of a past batch, as a shuffle preview."""
+        def run():
+            if self._job and self._job["state"] == "running":
+                raise ValueError("Aguarde ou cancele a geração de áudios em andamento.")
+            store = self._store()
+            batch = next((item for item in store.batches() if item["id"] == batch_id), None)
+            if batch is None:
+                raise ValueError("Lote não encontrado no histórico.")
+            installer, discovery, original = self._fix_context()
+            positions = {position["id"]: position for position in discovery.positions}
+            missing = [item["position"] for item in batch["items"] if item["position"] not in positions]
+            if missing:
+                raise ValueError(f"Posições do lote que não existem nesta instalação: {', '.join(missing)}.")
+            placements = {}
+            for item in batch["items"]:
+                question = store.question_revision(item["question"], item["revision"])
+                if len(question["options"]) != len(positions[item["position"]]["options"]):
+                    raise ValueError(f"A posição {item['position']} mudou de número de alternativas.")
+                if store.get(item["question"])["status"] == "archived":
+                    raise ValueError("Uma pergunta do lote foi arquivada. Desarquive-a para reproduzir o lote.")
+                placements[item["position"]] = (item["question"], item["revision"])
+            settings = {**batch["settings"], "reproduces": batch_id}
+            preview = self._plan_preview(
+                installer, discovery, original, placements, mode="reproduce", seed=batch["seed"], settings=settings,
+                with_corrections=bool(batch["settings"].get("withCorrections", True)),
+            )
+            return {**preview, "requested": len(placements), "drawn": len(placements), "missing": 0, "heldBack": 0,
+                    "eligible": len(placements), "excluded": {}, "reproduces": {"id": batch_id, "appliedAt": batch["appliedAt"]}}
+
+        return self._library_call(run)
+
+    # Game updates ------------------------------------------------------------------------------
+
+    def new_baseline(self):
+        return self._write_result(lambda: self._installer().new_baseline())
 
     def restore_originals(self, force=False):
         return self._write_result(lambda: {"files": self._installer().restore(force=bool(force))})

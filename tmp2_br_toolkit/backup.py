@@ -82,6 +82,20 @@ class BackupStore:
     def _read_installed(self, path: str) -> bytes:
         return listed_file(self.root, {path}, path).read_bytes()
 
+    def rebase(self, paths: list[str]) -> Path:
+        """Forget the originals of ``paths``: their current version becomes the next capture.
+
+        The previous manifest is archived first, and stored objects are kept, so nothing that
+        was ever captured is deleted.
+        """
+        archive = self.directory / "baselines" / f"manifest-{datetime.now(UTC).strftime('%Y%m%dT%H%M%S%fZ')}.json"
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(archive, json.dumps(self._manifest, ensure_ascii=False, indent=2).encode("utf-8"), read_only=True)
+        for path in paths:
+            self._manifest["files"].pop(path, None)
+        self._save_manifest()
+        return archive
+
     def originals(self) -> dict[str, str]:
         return {path: entry["sha256"] for path, entry in self._manifest["files"].items()}
 

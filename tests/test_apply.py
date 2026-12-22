@@ -1,3 +1,4 @@
+import hashlib
 import os
 import shutil
 import stat
@@ -8,7 +9,12 @@ from unittest.mock import patch
 
 from tmp2_br_toolkit.apply import ApplyError, GameRunningError, Installer
 from tmp2_br_toolkit.backup import DivergedError
-from tmp2_br_toolkit.changeset import StaleError, audio_targets, build_changeset
+from tmp2_br_toolkit.changeset import (
+    StaleError,
+    audio_targets,
+    build_changeset,
+    build_revert,
+)
 from tmp2_br_toolkit.game_process import game_directories
 from tmp2_br_toolkit.inventory import inventory_folder
 from tmp2_br_toolkit.local_question_reader import discover_installation
@@ -32,7 +38,7 @@ class SimulatedCrash(BaseException):
     """Stands for the process dying: nothing after it runs."""
 
 
-class ApplyTests(unittest.TestCase):
+class ApplyCase(unittest.TestCase):
     def setUp(self):
         workspace = Path(tempfile.mkdtemp(prefix="toolkit-apply-"))
         self.addCleanup(shutil.rmtree, workspace, onexc=self.make_writable)
@@ -75,6 +81,8 @@ class ApplyTests(unittest.TestCase):
 
         return writer
 
+
+class ApplyTests(ApplyCase):
     def test_apply_writes_the_question_and_records_the_applied_state(self):
         installer = self.installer()
         changeset = self.changeset("cometa")
@@ -214,6 +222,145 @@ class ApplyTests(unittest.TestCase):
             installer.restore()
 
         installer.restore(force=True)
+        self.assertEqual(self.snapshot(), self.pristine)
+
+
+
+class NewBaselineTests(ApplyCase):
+    def update_game(self, path: str, data: bytes) -> None:
+        (self.tree.root / path).write_bytes(data)
+
+    def test_adopts_the_updated_files_and_returns_the_rest_to_original(self):
+        installer = self.installer()
+        installer.apply(self.changeset("cometa"))
+        installer.apply(self.changeset("brisa", SECOND))
+        catalog = self.tree.relative(self.tree.catalog)
+        updated = self.pristine[catalog].replace(b"}", b"} ", 1)
+        self.update_game(catalog, updated)
+        self.assertEqual(installer.diverged(), [catalog])
+
+        result = installer.new_baseline()
+
+        self.assertEqual(result["rebased"], [catalog])
+        self.assertEqual(len(result["restored"]), 5)
+        expected = {**self.pristine, catalog: updated}
+        self.assertEqual(self.snapshot(), expected)
+        self.assertEqual(installer.state()["slots"], {})
+        self.assertEqual(installer.state()["files"], {})
+        self.assertNotIn(catalog, installer.store.originals())
+        self.assertEqual(len(list((installer.store.directory / "baselines").glob("manifest-*.json"))), 1)
+        self.assertEqual(installer.diverged(), [])
+
+        self.assertEqual(self.installer().state()["log"][-1]["action"], "new-baseline")
+        installer.apply(self.changeset("cometa"))
+        self.assertEqual(installer.store.originals()[catalog], self.sha(updated))
+        installer.restore()
+        self.assertEqual(self.snapshot(), expected)
+
+    @staticmethod
+    def sha(data: bytes) -> str:
+        return hashlib.sha256(data).hexdigest()
+
+    def test_needs_a_divergence_and_a_closed_game(self):
+        installer = self.installer()
+        with self.assertRaisesRegex(ApplyError, "Nenhum arquivo mudou"):
+            installer.new_baseline()
+        installer.apply(self.changeset("cometa"))
+        catalog = self.tree.relative(self.tree.catalog)
+        self.update_game(catalog, self.pristine[catalog] + b"\n")
+        changed = self.snapshot()
+        with self.assertRaises(GameRunningError):
+            self.installer(processes=lambda _: ["Jogo.exe"]).new_baseline()
+        self.assertEqual(self.snapshot(), changed)
+
+    def test_a_failure_while_returning_files_can_be_retried(self):
+        installer = self.installer()
+        installer.apply(self.changeset("cometa"))
+        catalog = self.tree.relative(self.tree.catalog)
+        updated = self.pristine[catalog] + b"\n"
+        self.update_game(catalog, updated)
+        calls = []
+
+        def flaky(path, data, **options):
+            calls.append(path)
+            if len(calls) == 2:
+                raise OSError("disco cheio")
+            atomic_write(path, data, **options)
+
+        with patch("tmp2_br_toolkit.backup.atomic_write", flaky), self.assertRaisesRegex(OSError, "disco cheio"):
+            installer.new_baseline()
+        self.assertIn(catalog, installer.store.originals())
+        self.assertEqual(self.installer().diverged(), [catalog])
+
+        self.installer().new_baseline()
+        self.assertEqual(self.snapshot(), {**self.pristine, catalog: updated})
+
+
+class FaultInjectionTests(ApplyCase):
+    """Whatever fails, the installation ends in its last sound state."""
+
+    def test_disk_full_before_the_journal_changes_nothing(self):
+        installer = self.installer()
+        real = Installer._write_json
+
+        def full(self, path, data):
+            if path.name == "journal.json":
+                raise OSError(28, "No space left on device")
+            real(self, path, data)
+
+        with patch.object(Installer, "_write_json", full), self.assertRaisesRegex(OSError, "space"):
+            installer.apply(self.changeset("cometa"))
+        self.assertEqual(self.snapshot(), self.pristine)
+        self.assertIsNone(installer.pending_journal())
+        self.assertEqual(installer.applied(), {})
+
+    def test_locked_file_found_before_writing(self):
+        installer = self.installer(locks=lambda root, paths: [paths[0]])
+        with self.assertRaisesRegex(GameRunningError, "em uso"):
+            installer.apply(self.changeset("cometa"))
+        self.assertEqual(self.snapshot(), self.pristine)
+
+    def test_file_locked_in_the_middle_of_a_batch_with_a_revert(self):
+        self.installer().apply(self.changeset("cometa"))
+        applied = self.snapshot()
+        discovery = discover_installation(inventory_folder(self.tree.root))
+        revert = build_revert(self.tree.root, [discovery.slot_maps["cometa"]], lambda path: self.pristine[path])
+        installer = self.installer(writer=self.failing_writer(2, PermissionError("arquivo travado")))
+        with self.assertRaisesRegex(ApplyError, "desfeita"):
+            installer.apply(revert)
+        self.assertEqual(self.snapshot(), applied)
+        self.assertEqual(set(installer.state()["slots"]), {"cometa"})
+
+    def test_failure_on_the_last_file_undoes_the_others(self):
+        changeset = self.changeset("cometa")
+        installer = self.installer(writer=self.failing_writer(len(changeset.changes), OSError(28, "No space left on device")))
+        with self.assertRaises(ApplyError):
+            installer.apply(changeset)
+        self.assertEqual(self.snapshot(), self.pristine)
+
+    def test_restore_with_a_file_in_use_writes_nothing(self):
+        self.installer().apply(self.changeset("cometa"))
+        applied = self.snapshot()
+        with self.assertRaises(GameRunningError):
+            self.installer(locks=lambda root, paths: paths[:1]).restore()
+        self.assertEqual(self.snapshot(), applied)
+
+    def test_crash_while_rolling_back_is_finished_on_recovery(self):
+        installer = self.installer(writer=self.failing_writer(3, OSError("disco cheio")))
+        changeset = self.changeset("cometa")
+        real = Installer._roll_back
+        calls = []
+
+        def crash_once(self, journal, *, force=False):
+            calls.append(1)
+            if len(calls) == 1:
+                raise SimulatedCrash
+            return real(self, journal, force=force)
+
+        with patch.object(Installer, "_roll_back", crash_once), self.assertRaises(SimulatedCrash):
+            installer.apply(changeset)
+        self.assertIsNotNone(self.installer().pending_journal())
+        self.assertEqual(self.installer().recover(force=True)["result"], "rolled_back")
         self.assertEqual(self.snapshot(), self.pristine)
 
 

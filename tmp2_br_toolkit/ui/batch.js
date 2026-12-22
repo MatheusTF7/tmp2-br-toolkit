@@ -140,7 +140,10 @@
         cell(leaving, change.leaving ? 'Pergunta da toolkit' : 'Original do jogo'),
         change.kind === 'original'
           ? cell(KIND_LABELS.original)
-          : cell(change.question.prompt, [KIND_LABELS[change.kind], change.question.topic].filter(Boolean).join(' · ')),
+          : cell(change.question.prompt, [
+            KIND_LABELS[change.kind], change.question.topic,
+            change.question.outdated ? `revisão ${change.question.revision}, há uma mais nova` : null,
+          ].filter(Boolean).join(' · ')),
       );
       return row;
     }));
@@ -292,6 +295,17 @@
 
   // Lifecycle ------------------------------------------------------------------------------
 
+  window.addEventListener('toolkit-batch-preview', event => {
+    preview = event.detail;
+    seed.value = preview.seed || '';
+    confirmBox.hidden = true;
+    applyStatus.textContent = '';
+    const when = new Date(preview.reproduces.appliedAt).toLocaleString('pt-BR');
+    status.textContent = preview.changes.length
+      ? `Reprodução do lote de ${when}, com as mesmas perguntas e revisões. Nada foi gravado: gere os áudios e aplique.`
+      : `O lote de ${when} já está no jogo.`;
+    renderPreview();
+  });
   window.addEventListener('pywebviewready', loadOptions);
   window.addEventListener('toolkit-pagechange', event => {
     if (event.detail === 'shuffle') loadOptions();
