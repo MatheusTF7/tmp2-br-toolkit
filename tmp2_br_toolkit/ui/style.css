@@ -396,3 +396,8 @@ button.link:enabled:hover { background: none; color: var(--stamp); }
   .page { animation: none; }
   button { transition: none; }
 }
+
+.drafts-list { margin: 12px 0 0; padding-left: 20px; display: grid; gap: 6px; }
+.drafts-list li { overflow-wrap: anywhere; }
+.drafts-list button { margin-left: 8px; }
+#drafts-rejected { margin-top: 12px; }

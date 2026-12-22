@@ -28,6 +28,17 @@ from .changeset import (
     build_revert,
 )
 from .diagnostics import report
+from .drafts import (
+    DraftError,
+    DraftRequest,
+    DraftRun,
+    LocalChatProvider,
+    detect_server,
+    generate_drafts,
+    list_models,
+    load_settings,
+    save_settings,
+)
 from .fixes import (
     analyze,
     correction_placement,
@@ -69,6 +80,8 @@ class InstallationApi:
         self._draw = None
         self._job = None
         self._job_lock = threading.Lock()
+        self._draft_run = None
+        self._draft_lock = threading.Lock()
         self._store_lock = threading.Lock()
         self._discovery_lock = threading.Lock()
 
@@ -400,6 +413,85 @@ class InstallationApi:
         if item["status"] != "approved" or "correction" in item:
             return None
         return self._store().as_catalog_question(question_id)
+
+    # Draft generation ------------------------------------------------------------------------
+
+    def _drafts_path(self) -> Path:
+        return self._state_path.parent / "drafts.json"
+
+    def get_draft_settings(self):
+        """The saved local server, or the first one found at the usual addresses."""
+        settings = load_settings(self._drafts_path())
+        result = {"settings": settings or None, "detected": None, "models": [], "reachable": False}
+        try:
+            if settings:
+                result["models"] = list_models(settings["url"])
+                result["reachable"] = True
+            else:
+                detected = detect_server()
+                if detected:
+                    result.update(detected=detected, models=detected["models"], reachable=True)
+        except DraftError as error:
+            result["warning"] = str(error)
+        return result
+
+    def drafts_probe(self, url):
+        try:
+            return {"url": url, "models": list_models(url)}
+        except DraftError as error:
+            return {"error": str(error)}
+
+    def save_draft_settings(self, url, model):
+        try:
+            return {"settings": save_settings(self._drafts_path(), url, model)}
+        except (DraftError, OSError) as error:
+            return {"error": str(error)}
+
+    def drafts_generate(self, request):
+        """Start a generation in the background; poll ``drafts_job`` for progress."""
+        def start():
+            settings = load_settings(self._drafts_path())
+            if not settings:
+                raise ValueError("Configure o servidor do modelo em Modelos antes de gerar rascunhos.")
+            wanted = DraftRequest(
+                count=int(request.get("count") or 0),
+                topic=request.get("topic") or None,
+                difficulty=request.get("difficulty") or None,
+                options=int(request.get("options") or 4),
+            ).checked()
+            provider = LocalChatProvider(settings["url"], settings["model"])
+            store = self._store()
+            try:
+                installed = self.get_preview_positions()["positions"] if self._inventory else []
+            except (OSError, RuntimeError, ValueError):
+                installed = []
+            with self._draft_lock:
+                if self._draft_run and self._draft_run.state == "running":
+                    raise ValueError("Uma geração de rascunhos já está em andamento.")
+                run = DraftRun(wanted)
+                self._draft_run = run
+
+            def work():
+                try:
+                    generate_drafts(provider, wanted, store, installed=installed, run=run)
+                    log.info("Rascunhos gerados: %d criados, %d descartados", len(run.created), len(run.rejected))
+                except (OSError, sqlite3.Error, ValueError) as error:
+                    log.warning("Falha na geração de rascunhos: %s", error, exc_info=True)
+                    run.state, run.error = "error", str(error)
+
+            threading.Thread(target=work, name="toolkit-draft-job", daemon=True).start()
+            return run.snapshot()
+
+        return self._library_call(start)  # DraftError is a RuntimeError: it comes back as {"error"}
+
+    def drafts_job(self):
+        run = self._draft_run
+        return run.snapshot() if run else {"state": "idle"}
+
+    def drafts_cancel(self):
+        if self._draft_run and self._draft_run.state == "running":
+            self._draft_run.cancel = True
+        return self.drafts_job()
 
     def get_shuffle_choices(self):
         def choices():

@@ -249,11 +249,21 @@ Montar o esqueleto já na v0.2–v0.4 e preencher a cada versão:
 - **Uma página e um módulo JS por tela:** módulos ES nativos, sem etapa de build. Dividir o `installation.js` atual.
 - **Indicador fixo** no menu lateral: "Jogo original" ou "Lote aplicado".
 
-## v0.9: Geração local de rascunhos (Fase 4, candidata a v1.1)
+## v0.9: Geração local de rascunhos (concluído)
 
-- Interface `DraftProvider`. Primeira opção: llama.cpp com um modelo GGUF e saída restrita ao JSON Schema do catálogo.
-- Prompt por tema ou conhecimentos gerais. O resultado entra sempre como `rascunho`, com `source: gerada`, e passa pela checagem de duplicatas.
-- Nunca é aprovado automaticamente.
+- **`DraftProvider`** ([drafts.py](../tmp2_br_toolkit/drafts.py)): recebe mensagens e um JSON Schema e devolve JSON.
+  - A primeira implementação (`LocalChatProvider`) usa a API compatível com OpenAI de um servidor local: o `llama-server` do llama.cpp com um modelo GGUF, o Ollama ou o LM Studio.
+  - A resposta vem restrita ao esquema (`response_format: json_schema`), com o número de alternativas fixo.
+  - Só aceita endereços desta máquina (loopback), então nenhum prompt sai do computador.
+- **Configuração** em Modelos > Gerador de rascunhos: detecta os endereços usuais (Ollama 11434, llama-server 8080, LM Studio 1234), lista os modelos do servidor e salva em `drafts.json`. O app não baixa nem empacota modelos de linguagem.
+- **Pedido** por tema ou conhecimentos gerais, com quantidade (1 a 10), dificuldade e 3 ou 4 alternativas. As perguntas que já existem no tema vão no prompt para não serem repetidas.
+- **Validação:** cada pergunta passa por `validate_content`, pelos limites de tamanho e pela recusa de "todas/nenhuma das anteriores". A checagem de duplicatas compara com a biblioteca, com as posições instaladas e com o resto da geração. Descartadas aparecem com o motivo.
+- **Até 3 rodadas** para completar a quantidade.
+- **Alternativas embaralhadas:** os modelos tendem a pôr a resposta certa em primeiro.
+- **Roteiro igual ao enunciado:** a paráfrase do modelo mudava o sentido nos testes.
+- **Destino:** tudo entra como `rascunho`, com fonte `gerada` e uma nota com o nome do modelo. Nada é aprovado automaticamente: continuam valendo a revisão factual e a escuta.
+- **Geração em segundo plano**, com progresso e cancelamento entre rodadas. Na Biblioteca, o cartão "Gerar rascunhos" lista os criados, com botão para abrir no editor, e os descartados.
+- **Medido com Ollama e um modelo de 7B para programação (Q4):** 3 a 4 perguntas em 20 a 60 s, no formato certo, mas com erros factuais frequentes. Recomendação na interface: modelo de instrução multilíngue de 7B ou maior.
 
 ## v1.0: Distribuição (concluído, falta a prova no jogo)
 

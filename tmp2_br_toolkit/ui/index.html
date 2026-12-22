@@ -15,6 +15,7 @@
   <script src="batch.js" defer></script>
   <script src="history.js" defer></script>
   <script src="voice-models.js" defer></script>
+  <script src="drafts.js" defer></script>
   <script src="apply.js" defer></script>
 </head>
 <body>
@@ -157,6 +158,37 @@
             <tbody id="library-rows"></tbody>
           </table>
         </div>
+      </section>
+
+      <section id="drafts" class="card" aria-labelledby="drafts-title">
+        <h2 id="drafts-title">Gerar rascunhos</h2>
+        <p id="drafts-intro">Um modelo de linguagem local escreve perguntas novas. Elas entram como rascunho e só podem ser aprovadas depois da revisão factual e da escuta, como as outras. Modelos pequenos erram fatos com frequência.</p>
+        <form id="drafts-form" class="batch-grid">
+          <label class="field">Tema <input id="drafts-topic" list="topic-list" placeholder="Conhecimentos gerais" autocomplete="off" maxlength="80"></label>
+          <label class="field">Quantidade <input id="drafts-count" type="number" min="1" max="10" value="5" required></label>
+          <label class="field">Dificuldade
+            <select id="drafts-difficulty">
+              <option value="">Variada</option>
+              <option value="facil">Fácil</option>
+              <option value="media">Média</option>
+              <option value="dificil">Difícil</option>
+            </select>
+          </label>
+          <label class="field">Alternativas
+            <select id="drafts-options"><option value="4">4</option><option value="3">3</option></select>
+          </label>
+        </form>
+        <div class="actions">
+          <button id="drafts-generate" class="primary" type="button" disabled>Gerar rascunhos</button>
+          <button id="drafts-cancel" type="button" hidden>Cancelar</button>
+        </div>
+        <progress id="drafts-progress" aria-label="Progresso da geração" hidden></progress>
+        <p id="drafts-status" role="status" aria-live="polite"></p>
+        <ul id="drafts-created" class="drafts-list" hidden></ul>
+        <details id="drafts-rejected" hidden>
+          <summary id="drafts-rejected-summary">Descartadas</summary>
+          <ul id="drafts-rejected-list" class="drafts-list"></ul>
+        </details>
       </section>
 
       <section id="editor" class="card" aria-labelledby="editor-title" hidden>
@@ -519,6 +551,20 @@
         </div>
         <p id="voice-preview-status" role="status" aria-live="polite" hidden></p>
         <audio id="voice-preview-audio" controls aria-label="Prévia da voz sem efeitos" hidden></audio>
+      </section>
+      <section id="generator" class="card" aria-labelledby="generator-title">
+        <h2 id="generator-title">Gerador de rascunhos (opcional)</h2>
+        <p>Usa um servidor de modelo de linguagem que roda nesta máquina e oferece a API compatível com OpenAI: o <code>llama-server</code> do llama.cpp com um modelo GGUF, o Ollama ou o LM Studio. Endereços fora desta máquina não são aceitos. Prefira um modelo de instrução multilíngue de 7B ou maior; modelos para programação erram mais fatos.</p>
+        <p id="generator-status" role="status" aria-live="polite"></p>
+        <div class="batch-grid">
+          <label class="field">Endereço do servidor <input id="generator-url" placeholder="http://127.0.0.1:8080" autocomplete="off"></label>
+          <label class="field">Modelo <select id="generator-model"></select></label>
+        </div>
+        <div class="actions">
+          <button id="generator-probe" type="button">Procurar modelos</button>
+          <button id="generator-save" class="primary" type="button" disabled>Salvar</button>
+        </div>
+        <p class="hint">Exemplo com o llama.cpp: <code>llama-server -m modelo.gguf --port 8080</code>.</p>
       </section>
     </div>
     <div id="appearance-page" class="page" data-screen="appearance" hidden>

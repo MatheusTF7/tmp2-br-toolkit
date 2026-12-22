@@ -571,6 +571,8 @@
     setBusyButtons(false);
     await refreshList();
   });
+  window.addEventListener('toolkit-library-refresh', refreshList);
+  window.addEventListener('toolkit-open-question', event => openQuestion(event.detail.id));
   window.addEventListener('toolkit-source-changed', () => {
     if (current && !dirty) checkDuplicates();
   });

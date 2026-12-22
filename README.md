@@ -6,7 +6,7 @@ Plano de retomada de 21/12/2026 · Nome do repositório `tmp2-br-toolkit`
 
 Criar uma ferramenta local para revisar e renovar as perguntas de Trivia Murder Party 2 em português brasileiro. O jogador escolhe uma lista e o tamanho do lote. O programa sorteia perguntas aprovadas, mostra o que vai mudar e, mediante confirmação, substitui apenas posições compatíveis. O catálogo do programa pode crescer sem aumentar o número de posições do jogo.
 
-**Estado atual** — Fase 1, prova controlada. A janela desktop lê e salva o inventário local e mostra as posições do TMP2 em PT-BR com vínculos reconhecidos entre catálogo, pergunta, gabarito e áudio. A prévia gera a narração e a introdução localmente e, com confirmação explícita, aplica a troca de uma pergunta e restaura os originais. O Fix Questions encontra problemas nas perguntas originais e aplica correções aprovadas em várias posições de uma vez. O Mix Shuffle sorteia lotes de perguntas aprovadas, gera os áudios em segundo plano e registra o histórico de cada lote aplicado. O Histórico reproduz lotes anteriores, e a Instalação oferece uma nova linha de base quando o jogo é atualizado. O app tem logs locais, um aviso de erro com diagnóstico sem caminhos e um pacote Windows gerado por script. O plano até a v1 está em [docs/plano-v1.md](docs/plano-v1.md). Falta a prova no jogo de verdade antes do primeiro release.
+**Estado atual** — Fase 1, prova controlada. A janela desktop lê e salva o inventário local e mostra as posições do TMP2 em PT-BR com vínculos reconhecidos entre catálogo, pergunta, gabarito e áudio. A prévia gera a narração e a introdução localmente e, com confirmação explícita, aplica a troca de uma pergunta e restaura os originais. O Fix Questions encontra problemas nas perguntas originais e aplica correções aprovadas em várias posições de uma vez. O Mix Shuffle sorteia lotes de perguntas aprovadas, gera os áudios em segundo plano e registra o histórico de cada lote aplicado. O Histórico reproduz lotes anteriores, e a Instalação oferece uma nova linha de base quando o jogo é atualizado. A Biblioteca pode pedir rascunhos a um modelo de linguagem local. O app tem logs locais, um aviso de erro com diagnóstico sem caminhos e um pacote Windows gerado por script. O plano até a v1 está em [docs/plano-v1.md](docs/plano-v1.md). Falta a prova no jogo de verdade antes do primeiro release.
 
 ## Usar a versão empacotada
 
@@ -117,6 +117,17 @@ A biblioteca fica salva em `%LOCALAPPDATA%\TMP2 BR Toolkit\library.sqlite` e fun
 4. Clique em **Aprovar**. Editar uma pergunta aprovada a devolve a rascunho e zera a revisão factual. A escuta continua valendo enquanto a fala não mudar.
 
 Os áudios gerados ficam em cache por roteiro, voz e formato, e são reaproveitados na troca. **Exportar aprovadas** salva as perguntas aprovadas no mesmo formato JSON da importação.
+
+### Gerar rascunhos com um modelo local
+
+Opcional. Abra um servidor de modelo de linguagem nesta máquina com a API compatível com OpenAI:
+- o `llama-server` do llama.cpp: `llama-server -m modelo.gguf --port 8080`;
+- o Ollama, com um modelo baixado;
+- ou o LM Studio.
+
+Em **Modelos > Gerador de rascunhos**, o app procura os endereços usuais. Escolha o modelo e clique em **Salvar**. Endereços fora desta máquina não são aceitos.
+
+Na **Biblioteca**, **Gerar rascunhos** pede de 1 a 10 perguntas sobre um tema, ou de conhecimentos gerais, com a dificuldade e o número de alternativas escolhidos. As perguntas válidas e sem parecidas na biblioteca ou na instalação entram como **rascunho**. As descartadas aparecem com o motivo. O roteiro da narração começa igual ao enunciado. Nada gerado é aprovado sozinho: revise os fatos, que modelos pequenos erram com frequência, ouça a narração e aprove como qualquer outra pergunta.
 
 ### Comparar com a instalação
 
