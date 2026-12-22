@@ -103,9 +103,13 @@ Tudo isso com histórico, recuperação após falha e um executável distribuív
 
 - Copia os originais de volta e confere byte a byte.
 
-**Interface**
+**Interface** (concluído)
 
-- Botão **Aplicar troca de teste** com confirmação explícita, e **Restaurar originais**.
+- Na prévia do Mix Shuffle, **Aplicar troca de teste** aparece depois de gerar a narração e usa exatamente os áudios ouvidos. A confirmação explícita exige marcar "O jogo está fechado".
+- Em Instalação, o cartão **Trocas na instalação** lista as posições alteradas e oferece **Restaurar originais** (com a mesma confirmação), **Recuperar** para uma troca interrompida e a revisão de arquivos divergentes com opção de forçar.
+- Um indicador no menu lateral mostra "Jogo original", "N troca(s) aplicada(s)" ou "Recuperação pendente".
+- Aviso quando a pasta não contém o executável do jogo: a troca numa cópia não aparece no jogo.
+- Coberto por testes da API e por um teste de ponta a ponta numa janela oculta (prévia, aplicar, conferir e restaurar), com TTS falso e árvore sintética.
 
 **Checklist manual em sala privada**
 

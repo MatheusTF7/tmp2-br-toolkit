@@ -6,7 +6,7 @@ Plano de retomada de 21/12/2026 · Nome do repositório `tmp2-br-toolkit`
 
 Criar uma ferramenta local para revisar e renovar as perguntas de Trivia Murder Party 2 em português brasileiro. O jogador escolhe uma lista e o tamanho do lote. O programa sorteia perguntas aprovadas, mostra o que vai mudar e, mediante confirmação, substitui apenas posições compatíveis. O catálogo do programa pode crescer sem aumentar o número de posições do jogo.
 
-**Estado atual** — Fase 0. A janela desktop lê e salva o inventário local. A prévia em modo somente leitura mostra as posições do TMP2 em PT-BR com vínculos reconhecidos entre catálogo, pergunta, gabarito e áudio. Quando disponível, exibe e reproduz a introdução separadamente.
+**Estado atual** — Fase 1, prova controlada. A janela desktop lê e salva o inventário local e mostra as posições do TMP2 em PT-BR com vínculos reconhecidos entre catálogo, pergunta, gabarito e áudio. A prévia gera a narração e a introdução localmente e, com confirmação explícita, aplica a troca de uma pergunta e restaura os originais. O plano até a v1 está em [docs/plano-v1.md](docs/plano-v1.md).
 
 ## Executar no Windows
 
@@ -40,6 +40,15 @@ O download inclui os pesos ONNX, a configuração e a ficha do modelo. [Ficha da
 Se você já usava o aplicativo, execute novamente o comando de instalação de `requirements-desktop.txt` para instalar o Piper e o codificador de áudio. Com a voz instalada, abra uma pergunta do catálogo ou monte a prévia e clique em **Gerar narração** ou **Gerar narração e introdução**, conforme a posição. A síntese roda localmente e aplica a mesma ambiência à pergunta e à introdução. Na comparação, cada áudio é codificado com o formato, a taxa de amostragem e a quantidade de canais do respectivo original.
 
 Se a posição tiver introdução, a prévia gera e oferece os dois áudios separadamente. Use `introductionScript` no catálogo para escrever a introdução sob medida. Se o campo estiver ausente, a aplicação prepara uma frase usando o tema da pergunta ou uma abertura neutra. A geração é em modo de prévia. Uma troca futura precisa aplicar a nova introdução junto com o enunciado narrado quando a posição exigir os dois.
+
+### Aplicar uma troca de teste e restaurar
+
+1. Em **Mix Shuffle**, monte a prévia de uma posição e clique em **Gerar narração**. Ouça os áudios gerados.
+2. Clique em **Aplicar troca de teste**, feche o jogo, marque **O jogo está fechado** e clique em **Confirmar e aplicar**. A troca usa exatamente os áudios ouvidos na prévia.
+3. Antes de gravar, o aplicativo confere se o jogo está aberto e se os arquivos mudaram desde a leitura. Os originais ficam guardados em `%LOCALAPPDATA%\TMP2 BR Toolkit\backups`. Se a gravação falhar, os arquivos voltam ao estado anterior.
+4. Em **Instalação**, o cartão **Trocas na instalação** lista as posições alteradas. **Restaurar originais** devolve os arquivos e confere cada um byte a byte. O menu lateral indica se o jogo está original ou com trocas aplicadas.
+
+Se o aplicativo fechar no meio de uma troca, ele oferece **Recuperar** na próxima abertura. Se algum arquivo mudou fora do aplicativo, por exemplo numa atualização do jogo, a operação para e lista os arquivos para revisão. Para a prova, selecione a pasta usada pela Steam: numa cópia sem o executável, a troca não aparece no jogo, e o aplicativo avisa disso.
 
 ### Selecionar a instalação
 

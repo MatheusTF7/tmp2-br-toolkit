@@ -1,11 +1,16 @@
 """Windows desktop entry point for the local toolkit."""
 
+import base64
 from pathlib import Path
 from subprocess import SubprocessError
 
 import webview
 
 from .appearance import load_appearance, save_appearance
+from .apply import ApplyError, GameRunningError, Installer
+from .backup import BackupError, DivergedError
+from .changeset import StaleError, build_changeset
+from .game_process import game_directories
 from .installation_state import default_state_path, load_state, save_state
 from .inventory import (
     inventory_folder,
@@ -13,12 +18,12 @@ from .inventory import (
     resolve_executable,
     resolve_folder,
 )
+from .local_question_reader import discover_installation
 from .narration import NarrationGenerator, introduction_script
 from .question_preview import (
     BUNDLED_CATALOG,
     build_preview,
     catalog_example,
-    discover_positions,
     load_catalog,
 )
 from .voice_models import VoiceLibrary
@@ -31,6 +36,7 @@ class InstallationApi:
         self._source, self._inventory = load_state(self._state_path)
         self._catalog = []
         self._discovery = None
+        self._generated = None
         self._voices = VoiceLibrary(self._state_path.parent / "models")
 
     def get_appearance(self):
@@ -102,7 +108,7 @@ class InstallationApi:
         source = {"root": str(folder), "executable": executable}
         if source != self._source:
             self._inventory = None
-            self._discovery = None
+            self._forget_discovery()
         self._source = source
         return {**source, "inventory": self._inventory, **self._persist()}
 
@@ -143,7 +149,7 @@ class InstallationApi:
             self._inventory = (
                 inventory_installation(executable) if executable else inventory_folder(root)
             )
-            self._discovery = None
+            self._forget_discovery()
         except (OSError, ValueError, RuntimeError) as error:
             return {"error": str(error)}
 
@@ -182,8 +188,12 @@ class InstallationApi:
         except (OSError, RuntimeError, ValueError):
             return {"positions": [], "blocked": []}
         if self._discovery is None:
-            self._discovery = discover_positions(self._inventory)
-        return self._discovery
+            self._discovery = discover_installation(self._inventory)
+        return self._discovery.to_json()
+
+    def _forget_discovery(self):
+        self._discovery = None
+        self._generated = None
 
     def preview_question(self, position_id, question_id):
         question = next((item for item in self._catalog if item["id"] == question_id), None)
@@ -212,9 +222,89 @@ class InstallationApi:
         try:
             voice = self._voices.active_model()
             generator = NarrationGenerator(voice.installed_model_path())
-            return {**generator.generate(preview), "voice": voice.model.label}
+            clips = generator.generate(preview)
         except (OSError, RuntimeError, ValueError, SubprocessError) as error:
             return {"error": str(error)}
+        if position_id:
+            # Applying uses exactly the clips the user generated and listened to.
+            self._generated = {
+                "position": position_id,
+                "question": question_id,
+                "audio": {name: base64.b64decode(clip["audio"]) for name, clip in clips.items()},
+            }
+        return {**clips, "voice": voice.model.label}
+
+    def _installer(self) -> Installer:
+        root, _ = self._resolve_source()
+        return Installer.for_installation(root, self._state_path.parent / "backups")
+
+    def _looks_like_copy(self) -> bool:
+        files = self._inventory["files"] if self._inventory else []
+        has_executable = any(name.casefold().endswith(".exe") for name in files)
+        return not has_executable and len(game_directories(Path(self._source["root"]))) == 1
+
+    def get_apply_status(self):
+        if self._source is None or self._inventory is None:
+            return {"available": False}
+        try:
+            installer = self._installer()
+            state = installer.state()
+            journal = installer.pending_journal()
+            originals = installer.store.originals()
+        except (OSError, RuntimeError, ValueError) as error:
+            return {"available": False, "error": str(error)}
+        slots = [
+            {"position": position, "question": item["question"], "appliedAt": item["appliedAt"]}
+            for position, item in sorted(state["slots"].items())
+        ]
+        return {
+            "available": True,
+            "slots": slots,
+            "changedFiles": len(state["files"]),
+            "originals": len(originals),
+            "pending": {"position": journal["slot"], "question": journal["question"]} if journal else None,
+            "copyWarning": self._looks_like_copy(),
+        }
+
+    def _write_result(self, action):
+        try:
+            result = action()
+        except GameRunningError as error:
+            return {"error": str(error), "kind": "running"}
+        except StaleError as error:
+            self._forget_discovery()
+            return {"error": str(error), "kind": "stale"}
+        except DivergedError as error:
+            return {"error": str(error), "kind": "diverged", "paths": error.paths}
+        except (ApplyError, BackupError, OSError, RuntimeError, ValueError) as error:
+            return {"error": str(error)}
+        self._forget_discovery()
+        return {"result": result, "status": self.get_apply_status()}
+
+    def apply_preview(self, position_id, question_id):
+        generated = self._generated
+        if not generated or generated["position"] != position_id or generated["question"] != question_id:
+            return {"error": "Gere e ouça a narração desta pergunta nesta posição antes de aplicar."}
+        question = next((item for item in self._catalog if item["id"] == question_id), None)
+        if question is None or self._inventory is None:
+            return {"error": "Carregue o catálogo e leia a instalação novamente."}
+
+        def apply():
+            installer = self._installer()
+            self.get_preview_positions()
+            slot = self._discovery.slot_maps.get(position_id)
+            if slot is None:
+                raise ValueError("A posição selecionada está bloqueada ou indisponível.")
+            changeset = build_changeset(installer.root, slot, question, generated["audio"])
+            return installer.apply(changeset)
+
+        return self._write_result(apply)
+
+    def restore_originals(self, force=False):
+        return self._write_result(lambda: {"files": self._installer().restore(force=bool(force))})
+
+    def recover_installation(self, force=False):
+        return self._write_result(lambda: self._installer().recover(force=bool(force)))
 
 
 def create_window(state_path: Path | None = None):

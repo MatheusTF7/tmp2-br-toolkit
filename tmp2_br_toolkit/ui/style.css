@@ -162,7 +162,47 @@ label { font-weight: 600; }
 select { display: block; width: 100%; min-width: 0; padding: 8px 11px; color-scheme: var(--field-scheme); cursor: pointer; font-weight: 400; }
 option { color: var(--print); background: var(--paper); }
 #status { margin: 10px 0; }
-#status:empty, #preview-status:empty, #narration-status:empty, .feedback:empty { display: none; }
+#status:empty, #preview-status:empty, #narration-status:empty, .feedback:empty,
+#apply-status:empty, #changes-status:empty, #changes-summary:empty, #applied-list:empty { display: none; }
+
+.rail-chip {
+  margin: 18px 4px 0;
+  padding: 7px 9px;
+  border: 1px solid #795348;
+  border-radius: 6px;
+  color: #ead4d0;
+  background: #24141d;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+}
+.rail-chip[data-state="applied"] { color: #fff2df; background: #5d2132; border-color: #9f5164; }
+.rail-chip[data-state="pending"] { color: #1d1018; background: var(--gold); border-color: var(--gold); font-weight: 600; }
+
+.notice {
+  margin-top: 14px;
+  padding: 10px 13px;
+  border-left: 4px solid var(--stamp);
+  border-radius: 4px;
+  background: var(--surface);
+}
+.notice > p:first-child { margin-top: 0; }
+.confirm {
+  margin-top: 14px;
+  padding: 13px;
+  border: 1px dashed var(--stamp);
+  border-radius: 7px;
+  background: var(--surface);
+}
+.confirm > p:first-child { margin-top: 0; }
+.check { display: flex; align-items: center; gap: 8px; margin-top: 12px; cursor: pointer; }
+.check input { width: 17px; height: 17px; margin: 0; accent-color: var(--stamp); }
+#applied-list { margin: 12px 0 0; padding-left: 23px; }
+#applied-list li + li { margin-top: 4px; }
+#diverged-list { margin: 8px 0 0; padding-left: 23px; }
+#comparison #apply-panel { grid-column: 1 / -1; }
+#apply-status { margin-top: 14px; }
+#apply-panel > p { color: var(--secondary); }
 
 #catalog-example { max-height: 20rem; overflow: auto; white-space: pre-wrap; padding: 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 5px; }
 #preview-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
@@ -231,6 +271,7 @@ audio { display: block; max-width: 100%; min-width: 0; width: 100%; margin-top: 
   .menu { margin-top: 14px; padding-top: 11px; gap: 5px; }
   .menu button { min-height: 46px; flex-direction: column; justify-content: center; gap: 4px; padding: 5px 2px; text-align: center; font-size: 11px; line-height: 1.2; }
   .menu button span { flex: 0 0 auto; font-size: 18px; }
+  .rail-chip { margin-inline: 0; padding: 5px 3px; font-size: 10px; }
 }
 
 @media (max-width: 500px) {

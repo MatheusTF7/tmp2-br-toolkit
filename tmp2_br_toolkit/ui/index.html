@@ -9,6 +9,7 @@
   <script src="shell.js" defer></script>
   <script src="installation.js" defer></script>
   <script src="voice-models.js" defer></script>
+  <script src="apply.js" defer></script>
 </head>
 <body>
   <aside class="rail">
@@ -25,6 +26,7 @@
       <button id="models-tab" data-page="models" aria-controls="models-page" type="button"><span aria-hidden="true">⬡</span>Modelos</button>
       <button id="appearance-tab" data-page="appearance" aria-controls="appearance-page" type="button"><span aria-hidden="true">◐</span>Aparência</button>
     </nav>
+    <p id="install-chip" class="rail-chip" role="status" aria-live="polite" hidden></p>
   </aside>
   <main>
     <div id="installation-page" class="page" data-screen="installation">
@@ -53,6 +55,37 @@
       <div class="actions">
         <button data-go="library" type="button">Abrir biblioteca</button>
       </div>
+    </section>
+    <section id="changes-card" class="card" aria-labelledby="changes-title" hidden>
+      <h2 id="changes-title">Trocas na instalação</h2>
+      <p id="changes-summary"></p>
+      <p id="copy-warning" class="notice" hidden>Esta pasta não contém o executável do jogo. Se for uma cópia, as trocas não aparecem no jogo, e a toolkit não consegue verificar se ele está aberto. Para a prova, selecione a pasta usada pela Steam.</p>
+      <div id="recovery" class="notice" hidden>
+        <p id="recovery-text"></p>
+        <div class="actions">
+          <button id="recover" class="primary" type="button">Recuperar</button>
+        </div>
+      </div>
+      <ul id="applied-list"></ul>
+      <div class="actions">
+        <button id="restore-start" type="button" disabled>Restaurar originais</button>
+      </div>
+      <div id="restore-confirm" class="confirm" hidden>
+        <p>Os arquivos alterados voltam ao original e são conferidos byte a byte. O registro das trocas é mantido.</p>
+        <label class="check"><input id="restore-closed" type="checkbox"> O jogo está fechado.</label>
+        <div class="actions">
+          <button id="restore-confirm-button" class="primary" type="button" disabled>Confirmar restauração</button>
+          <button id="restore-cancel" type="button">Cancelar</button>
+        </div>
+      </div>
+      <div id="diverged" class="notice" hidden>
+        <p id="diverged-text"></p>
+        <ul id="diverged-list" class="path"></ul>
+        <div class="actions">
+          <button id="force-action" type="button"></button>
+        </div>
+      </div>
+      <p id="changes-status" role="status" aria-live="polite"></p>
     </section>
     </div>
     <div id="catalogue-page" class="page" data-screen="library shuffle" hidden>
@@ -121,7 +154,24 @@
           </div>
           <p id="narration-status" role="status" aria-live="polite"></p>
         </section>
+        <section id="apply-panel" hidden aria-labelledby="apply-title">
+          <h3 id="apply-title">Troca de teste</h3>
+          <p>Grava esta pergunta, a narração e a introdução ouvidas acima na posição selecionada.</p>
+          <div class="actions">
+            <button id="apply-start" type="button">Aplicar troca de teste</button>
+          </div>
+          <div id="apply-confirm" class="confirm" hidden>
+            <p>Os arquivos da posição serão alterados na pasta do jogo: o catálogo, o índice de voz e os áudios. Os originais são guardados antes, e você pode restaurá-los em <strong>Instalação</strong>.</p>
+            <p id="apply-copy-warning" class="notice" hidden>Esta pasta não contém o executável do jogo. Se for uma cópia, a troca não aparece no jogo.</p>
+            <label class="check"><input id="apply-closed" type="checkbox"> O jogo está fechado.</label>
+            <div class="actions">
+              <button id="apply-confirm-button" class="primary" type="button" disabled>Confirmar e aplicar</button>
+              <button id="apply-cancel" type="button">Cancelar</button>
+            </div>
+          </div>
+        </section>
       </div>
+      <p id="apply-status" role="status" aria-live="polite"></p>
     </section>
     </div>
     <div id="models-page" class="page" data-screen="models" hidden>

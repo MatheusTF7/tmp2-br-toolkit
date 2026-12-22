@@ -92,6 +92,7 @@ function showSelection(selection) {
 window.addEventListener('pywebviewready', async () => {
   try {
     showSelection(await window.pywebview.api.load_installation());
+    window.dispatchEvent(new CustomEvent('toolkit-source-changed'));
   } catch (error) {
     status.textContent = `Falha ao recuperar a instalação salva. ${error.message}`;
   } finally {
@@ -107,6 +108,7 @@ async function chooseSource(method) {
     if (selection.error) throw new Error(selection.error);
 
     showSelection(selection);
+    window.dispatchEvent(new CustomEvent('toolkit-source-changed'));
     await refreshPositions();
   } catch (error) {
     status.textContent = `Falha ao selecionar a origem. ${error.message}`;
@@ -127,6 +129,7 @@ scan.addEventListener('click', async () => {
 
     renderInventory(inventory);
     status.textContent = inventory.warning || 'Leitura concluída.';
+    window.dispatchEvent(new CustomEvent('toolkit-source-changed'));
     await refreshPositions();
   } catch (error) {
     const cached = results.hidden ? '' : ' O inventário anterior continua exibido.';
@@ -141,6 +144,7 @@ function clearComparison() {
   comparison.hidden = true;
   generateNarration.disabled = true;
   narrationStatus.textContent = '';
+  window.dispatchEvent(new CustomEvent('toolkit-preview-cleared'));
   for (const audio of [originalAudio, introductionAudio]) {
     audio.removeAttribute('src');
     audio.load();
@@ -199,9 +203,19 @@ window.addEventListener('toolkit-pagechange', event => {
 
 async function refreshPositions() {
   if (!previewChoices.hidden) {
+    const selected = positions.value;
     showPositions(await window.pywebview.api.get_preview_positions());
+    if ([...positions.options].some(option => option.value === selected)) positions.value = selected;
   }
 }
+
+window.addEventListener('toolkit-installation-changed', async () => {
+  try {
+    await refreshPositions();
+  } catch (error) {
+    previewStatus.textContent = `Falha ao reler as posições. ${error.message}`;
+  }
+});
 
 catalogFormat.addEventListener('toggle', async () => {
   if (!catalogFormat.open || exampleLoaded) return;
@@ -315,6 +329,11 @@ generateNarration.addEventListener('click', async () => {
     if (result.introduction) showGeneratedClip(replacementIntroAudio, result.introduction);
     const clips = hasIntro ? 'Narração e introdução' : 'Narração';
     narrationStatus.textContent = `${clips} · ${result.voice}`;
+    if (comparisonMode && positions.value) {
+      window.dispatchEvent(new CustomEvent('toolkit-narration-ready', {
+        detail: { position: positions.value, question: questions.value },
+      }));
+    }
   } catch (error) {
     if (revision === previewRevision) narrationStatus.textContent = error.message;
   } finally {
