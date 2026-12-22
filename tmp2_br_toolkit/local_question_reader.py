@@ -13,8 +13,7 @@ from pathlib import Path, PurePosixPath
 
 from .audio_format import AudioFormat, read_audio_format
 from .inventory import listed_file
-
-JsonPath = tuple[str | int, ...]
+from .json_patch import JsonPath
 
 
 class Blocked(Exception):

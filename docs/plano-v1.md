@@ -48,10 +48,12 @@ Tudo isso com histórico, recuperação após falha e um executável distribuív
 - `tmp2_br_toolkit/synthetic_installation.py` gera uma árvore com nomes inventados e a mesma forma genérica: catálogo PT-BR, pastas por id, JSON de voz e cabeçalho Ogg Vorbis falso. Fica no pacote porque o `preview_demo` também usa o gerador e substitui os cabeçalhos por tons reais.
 - Os dois achados desta etapa (âncora única e bloqueios sem motivo) foram resolvidos no mapa de escrita.
 
-**Escrita de JSON preservando o formato**
+**Escrita de JSON preservando o formato** (concluído)
 
-- Detectar BOM, indentação, separadores e `ensure_ascii`.
-- Teste: ler e regravar um arquivo sem alterações precisa dar bytes idênticos. Se não der, fazer uma substituição pontual de valores.
+- `json_patch.patch_json` substitui só os bytes de cada valor indicado por caminho. Indentação, ordem das chaves, quebras de linha, BOM e os demais valores ficam intactos.
+- O valor novo segue o estilo detectado no arquivo: acentos crus ou `\uXXXX`, `\/` e hexadecimal maiúsculo. Arquivos sem nenhum acento não revelam o estilo. Neles vale `prefer_ascii`, que a troca deve preencher com o estilo do catálogo.
+- Recusa chaves repetidas no caminho, caminhos ausentes, objetos e listas inteiras. Depois de aplicar, confere que o JSON mudou apenas nos valores pedidos.
+- Conferido na instalação local, sem gravar: todos os valores do catálogo e dos índices são recodificados byte a byte. Uma troca completa de pergunta, roteiro, introdução e alternativas altera só o trecho da linha correspondente.
 
 **Configuração do projeto**
 
