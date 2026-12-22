@@ -43,7 +43,8 @@ class NarrationGenerator:
         read_audio_format(data)
         return {"audio": base64.b64encode(data).decode("ascii"), "mediaType": "audio/wav"}
 
-    def _synthesize_clip(self, script: str, target: AudioFormat) -> dict:
+    def synthesize(self, script: str, target: AudioFormat) -> bytes:
+        """Narrate ``script`` with the ambience filter and encode it exactly as ``target``."""
         pcm_format = PCM_FORMATS.get(target.sample_width)
         if target.media_type == "audio/ogg":
             encoding = ["-codec:a", "libvorbis", "-q:a", "4", "-f", "ogg"]
@@ -76,6 +77,10 @@ class NarrationGenerator:
 
         if read_audio_format(data) != target:
             raise RuntimeError("O formato do áudio gerado diverge do esperado pela posição.")
+        return data
+
+    def _synthesize_clip(self, script: str, target: AudioFormat) -> dict:
+        data = self.synthesize(script, target)
         return {
             "script": script,
             "audio": base64.b64encode(data).decode("ascii"),

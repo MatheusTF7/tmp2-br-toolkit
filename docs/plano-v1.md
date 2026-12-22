@@ -70,13 +70,14 @@ Tudo isso com histórico, recuperação após falha e um executável distribuív
 - A identificação da versão do jogo é por arquivo: o original registrado no manifesto, o último estado aplicado ou "divergente". Guardar o estado aplicado é tarefa do `apply.py`.
 - `safe_files.atomic_write` (arquivo temporário, `fsync` e `os.replace`) fica disponível para o `apply.py`.
 
-**`changeset.py`**
+**`changeset.py`** (concluído)
 
-- Recebe uma posição e uma pergunta e monta numa área temporária:
-  - a linha do catálogo alterada;
-  - o JSON de voz alterado;
-  - o(s) `.ogg` novo(s).
-- Cada operação carrega `{arquivo, hash esperado, novos bytes}`.
+- `audio_targets(slot, pergunta)` diz qual roteiro sintetizar e em que formato exato. `NarrationGenerator.synthesize` devolve os bytes já codificados nesse formato.
+- `build_changeset(raiz, slot, pergunta, áudios)` monta em memória a linha do catálogo, o índice de voz e os `.ogg` novos. Cada `FileChange` carrega `{arquivo, hash esperado, novos bytes}`.
+- `ChangeSet.originals` alimenta `BackupStore.capture`. `ChangeSet.applied` é o estado que `restore` deve esperar.
+- Recusa arquivos alterados desde a leitura, número de alternativas diferente, alternativas repetidas, gabarito inválido, áudio ausente ou em outro formato, e introdução numa posição que não tem introdução.
+- Antes de devolver, relê os bytes planejados seguindo o `SlotMap` e confere que a pergunta foi aplicada como esperado.
+- Ensaio em memória na instalação local, com a voz ativa: 4 arquivos numa posição com introdução e síntese em cerca de 3 s.
 
 **`apply.py`**
 
