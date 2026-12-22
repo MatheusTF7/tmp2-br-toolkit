@@ -304,6 +304,7 @@ class DraftRun:
     rejected: list[dict] = field(default_factory=list)
     error: str | None = None
     cancel: bool = False
+    approved: int = 0
     # Narration made alongside, by the caller's audio queue.
     audio_enabled: bool = False
     audio_active: bool = False
@@ -317,7 +318,7 @@ class DraftRun:
         return {
             "state": state, "generation": self.state, "requests": self.requests,
             "budget": request_budget(self.request.count), "requested": self.request.count,
-            "created": list(self.created), "rejected": list(self.rejected), "error": self.error,
+            "created": list(self.created), "rejected": list(self.rejected), "error": self.error, "approved": self.approved,
             "audio": {"enabled": self.audio_enabled, "total": self.audio_total, "done": self.audio_done,
                       "failed": self.audio_failed, "error": self.audio_error},
         }
@@ -325,9 +326,13 @@ class DraftRun:
 
 def generate_drafts(provider: DraftProvider, request: DraftRequest, store, *, installed: list[dict] | None = None,
                     run: DraftRun | None = None, rng: random.Random | None = None,
-                    on_created: Callable[[dict], None] | None = None) -> DraftRun:
+                    on_created: Callable[[dict], None] | None = None, approve: bool = False) -> DraftRun:
     """Ask for ``request.count`` questions, ``CHUNK`` per request and ``request.parallel`` requests at a time,
-    and save the usable ones as drafts. ``on_created`` receives each saved question as soon as it exists."""
+    and save the usable ones as drafts. ``on_created`` receives each saved question as soon as it exists.
+
+    With ``approve``, each one is approved right away as a bulk approval without individual review,
+    which the library marks as such: only the person's explicit choice turns this on.
+    """
     request = request.checked()
     run = run or DraftRun(request)
     rng = rng or random.Random()
@@ -359,9 +364,12 @@ def generate_drafts(provider: DraftProvider, request: DraftRequest, store, *, in
                 continue
             content["notes"] = note
             created = store.create(content, source=SOURCE)
+            if approve:
+                store.bulk([created["id"]], "approve_waived")
+                run.approved += 1
             known.append((created["id"], content["prompt"]))
             avoid.append(content["prompt"])
-            summary = {"id": created["id"], "prompt": content["prompt"], "topic": content["topic"]}
+            summary = {"id": created["id"], "prompt": content["prompt"], "topic": content["topic"], "approved": approve}
             run.created.append(summary)
             if on_created:
                 on_created(created)

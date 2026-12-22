@@ -10,6 +10,8 @@
   const topicList = $('#topic-list');
   const parallel = $('#drafts-parallel');
   const withAudio = $('#drafts-audio');
+  const autoApprove = $('#drafts-approve');
+  const approveWarning = $('#drafts-approve-warning');
   const audioProgress = $('#drafts-audio-progress');
   const audioStatus = $('#drafts-audio-status');
   const count = $('#drafts-count');
@@ -81,7 +83,9 @@
       shownCreated = run.created.length;
       window.dispatchEvent(new CustomEvent('toolkit-library-refresh'));
     }
-    const made = `${run.created.length} de ${run.requested} rascunho(s)`;
+    const made = run.approved
+      ? `${run.created.length} de ${run.requested} pergunta(s), aprovadas em lote`
+      : `${run.created.length} de ${run.requested} rascunho(s)`;
     const audio = run.audio || {};
     audioProgress.hidden = !audio.enabled || !audio.total;
     audioProgress.max = Math.max(1, audio.total || 0);
@@ -95,7 +99,7 @@
     const generating = run.generation === 'running';
     if (running && generating) status.textContent = `Gerando… pedido ${run.requests} de até ${run.budget}. ${made} até agora.`;
     else if (running) status.textContent = `${made} criados. Terminando as narrações…`;
-    else if (run.state === 'done') status.textContent = run.created.length ? `${made} criados. Revise os fatos de cada um antes de aprovar.` : 'Nenhum rascunho aproveitável. Veja os descartados e tente outro tema ou modelo.';
+    else if (run.state === 'done') status.textContent = run.created.length ? (run.approved ? `${made}. Elas já estão no Mix Shuffle.` : `${made} criados. Revise os fatos de cada um antes de aprovar.`) : 'Nenhum rascunho aproveitável. Veja os descartados e tente outro tema ou modelo.';
     else if (run.state === 'cancelled') status.textContent = `Geração cancelada. ${made} criados.`;
     else if (run.state === 'error') status.textContent = run.error;
     renderButtons();
@@ -127,6 +131,7 @@
         options: Number(options.value),
         parallel: Number(parallel.value),
         audio: withAudio.checked,
+        approve: autoApprove.checked,
       });
       if (run.error) throw new Error(run.error);
       renderRun(run);
@@ -149,6 +154,7 @@
   });
 
   count.addEventListener('input', renderButtons);
+  autoApprove.addEventListener('change', () => { approveWarning.hidden = !autoApprove.checked; });
   topic.addEventListener('input', renderButtons);
   preset.addEventListener('change', () => {
     renderButtons();

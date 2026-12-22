@@ -522,7 +522,8 @@ class InstallationApi:
 
             def work():
                 try:
-                    generate_drafts(provider, wanted, store, installed=installed, run=run, on_created=on_created)
+                    generate_drafts(provider, wanted, store, installed=installed, run=run, on_created=on_created,
+                                    approve=request.get("approve") is True)
                     log.info("Rascunhos gerados: %d criados, %d descartados", len(run.created), len(run.rejected))
                 except (OSError, sqlite3.Error, ValueError) as error:
                     log.warning("Falha na geração de rascunhos: %s", error, exc_info=True)

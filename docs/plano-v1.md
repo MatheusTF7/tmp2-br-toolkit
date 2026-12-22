@@ -271,6 +271,7 @@ Montar o esqueleto já na v0.2–v0.4 e preencher a cada versão:
 - **Escala da geração:** até 500 perguntas por geração, com 5 por pedido e de 1 a 4 pedidos simultâneos. O orçamento de pedidos cresce com a quantidade. A checagem de parecidas usa os limites rápidos do `SequenceMatcher` antes da comparação completa.
 - **Narração junto da geração:** cada rascunho salvo vai para uma fila de síntese (narração e introdução) que roda em paralelo com os próximos pedidos. A síntese do Piper passou a ter uma trava global, porque o eSpeak NG não é seguro entre threads.
 - **Aprovação em massa:** seleção na lista e ações em lote (aprovar as prontas, aprovar sem revisão individual, arquivar, voltar para rascunho). A migração 4 grava `review_waived_at`, exibido como "Aprovada em lote", e qualquer mudança posterior apaga essa marca.
+- **Aprovação automática ao gerar** (opcional, desmarcada por padrão): cada pergunta salva passa pela mesma aprovação sem revisão individual, com o mesmo selo. A API só a aceita com `approve: true` explícito.
 - **Modo de teste:** uma pergunta em todas as posições compatíveis, numa única troca e sem histórico. A montagem da troca passou a ler cada JSON uma vez, o que leva 915 posições a 1,8 s na cópia lida.
 - **Seletores:** `select.js` substitui a aparência dos `<select>` e do balão do `datalist` por uma lista com o estilo do tema, com teclado, busca em listas longas e grupos. O `<select>` nativo continua guardando o valor. Os campos numéricos e as caixas de seleção ganharam o estilo do tema.
 

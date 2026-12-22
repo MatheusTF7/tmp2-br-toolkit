@@ -179,6 +179,25 @@ class DraftAudioTests(DesktopCase):
             self.assertTrue(self.api._audio_cache.path(item["narrationScript"], "falsa:1", target).exists())
         self.assertIn("videogames", server.requests[0][1]["messages"][1]["content"])
 
+    def generate_one(self, prompt, **options):
+        server = FakeServer(content=answer(question(prompt)))
+        self.addCleanup(server.close)
+        self.api.save_draft_settings(server.url, "modelo-a")
+        self.api.drafts_generate({"count": 1, "audio": False, **options})
+        return self.wait()
+
+    def test_auto_approve_only_when_asked(self):
+        first = self.generate_one("Qual planeta tem os anéis mais visíveis?")
+        self.assertEqual((first["approved"], self.api._store().get(first["created"][0]["id"])["status"]), (0, "draft"))
+        job = self.generate_one("Qual metal é líquido à temperatura ambiente?", approve=True)
+        self.assertEqual(job["approved"], 1)
+        item = self.api._store().get(job["created"][0]["id"])
+        self.assertEqual((item["status"], item["reviewWaived"]), ("approved", True))
+        self.assertTrue(job["created"][0]["approved"])
+        # Only a real true counts: a truthy string from a careless caller does not approve.
+        loose = self.generate_one("Em que fase da Lua o céu fica mais claro à noite?", approve="sim")
+        self.assertEqual((loose["approved"], len(loose["created"])), (0, 1))
+
     def test_without_a_voice_the_drafts_still_come(self):
         server = FakeServer(content=answer(question("Qual é a cor do céu num dia limpo?")))
         self.addCleanup(server.close)

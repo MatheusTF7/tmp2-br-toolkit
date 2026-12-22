@@ -136,7 +136,7 @@ Escolha também a dificuldade, o número de alternativas e quantos pedidos vão 
 
 Com **Gerar a narração e a introdução** marcado, cada pergunta que chega já vai para a síntese de voz, em paralelo com os próximos pedidos. Os áudios ficam no cache.
 
-As perguntas válidas e sem parecidas na biblioteca ou na instalação entram como **rascunho**. As descartadas aparecem com o motivo. O roteiro da narração começa igual ao enunciado. Nada gerado é aprovado sozinho.
+As perguntas válidas e sem parecidas na biblioteca ou na instalação entram como **rascunho**. As descartadas aparecem com o motivo. O roteiro da narração começa igual ao enunciado. Com **Aprovar automaticamente, sem revisão individual**, que vem desmarcada, cada pergunta já entra aprovada, com o selo **Aprovada em lote**, e vai direto para o Mix Shuffle.
 
 ### Aprovar várias perguntas de uma vez
 

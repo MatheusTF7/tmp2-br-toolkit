@@ -218,6 +218,8 @@
           </label>
         </form>
         <label class="check"><input id="drafts-audio" type="checkbox" checked> Gerar a narração e a introdução de cada pergunta assim que ela chegar</label>
+        <label class="check"><input id="drafts-approve" type="checkbox"> Aprovar automaticamente, sem revisão individual</label>
+        <p id="drafts-approve-warning" class="notice" hidden>As perguntas geradas entram direto no Mix Shuffle, marcadas como "Aprovada em lote", sem revisão factual nem escuta. Modelos pequenos erram fatos: confira algumas antes de levar ao jogo.</p>
         <p class="hint">Mais pedidos simultâneos aceleram se o servidor permitir (no llama.cpp, <code>--parallel</code>; no Ollama, <code>OLLAMA_NUM_PARALLEL</code>). Cada pedido traz até 5 perguntas.</p>
         <div class="actions">
           <button id="drafts-generate" class="primary" type="button" disabled>Gerar rascunhos</button>
