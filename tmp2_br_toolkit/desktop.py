@@ -2,6 +2,7 @@
 
 import base64
 import json
+import logging
 import secrets
 import sqlite3
 import threading
@@ -11,6 +12,7 @@ from subprocess import SubprocessError
 
 import webview
 
+from . import __version__
 from .appearance import load_appearance, save_appearance
 from .apply import ApplyError, GameRunningError, Installer, journal_slots
 from .audio_cache import AudioCache
@@ -25,6 +27,7 @@ from .changeset import (
     build_changeset,
     build_revert,
 )
+from .diagnostics import report
 from .fixes import (
     analyze,
     correction_placement,
@@ -49,6 +52,7 @@ from .store import LibraryStore, original_hash
 from .voice_models import VoiceLibrary
 
 DEFAULT_LISTENING_FORMAT = AudioFormat("audio/ogg", 44100, 1)
+log = logging.getLogger("tmp2_br_toolkit.desktop")
 
 
 class InstallationApi:
@@ -200,6 +204,50 @@ class InstallationApi:
         except (OSError, TypeError, ValueError) as error:
             return {"error": str(error)}
 
+    # Diagnostics ------------------------------------------------------------------------------
+
+    def get_app_info(self):
+        return {"version": __version__}
+
+    def report_client_error(self, message, source=None, line=None):
+        """Errors of the web interface, recorded in the local log."""
+        log.error("Erro na interface: %s (%s:%s)", str(message)[:2000], str(source or "?")[-200:], line)
+        return {"logged": True}
+
+    def _diagnostic_facts(self) -> dict:
+        facts = {}
+        try:
+            voice = self._voices.active_model()
+            facts["Voz ativa"] = voice.model.key
+        except (OSError, RuntimeError, ValueError):
+            facts["Voz ativa"] = "nenhuma"
+        facts["Instalação lida"] = "sim" if self._inventory is not None else "não"
+        discovery = self._discovery
+        if discovery is not None:
+            facts["Posições"] = f"{len(discovery.slot_maps)} reconhecidas, {len(discovery.blocked)} bloqueadas"
+        status = self.get_apply_status()
+        if status.get("available"):
+            facts["Trocas"] = (f"{len(status['slots'])} posição(ões) da toolkit, {status['changedFiles']} arquivo(s) alterado(s), "
+                               f"{len(status['diverged'])} divergente(s), recuperação pendente: {'sim' if status['pending'] else 'não'}")
+            facts["Pasta sem executável"] = "sim" if status["copyWarning"] else "não"
+        try:
+            store = self._store()
+            counts = store.counts()
+            facts["Biblioteca"] = (f"{counts['draft']} rascunho(s), {counts['approved']} aprovada(s), {counts['archived']} arquivada(s), "
+                                   f"{len(store.corrections())} correção(ões), {len(store.batches(limit=1000))} lote(s)")
+        except (OSError, ValueError, sqlite3.Error) as error:
+            facts["Biblioteca"] = f"indisponível ({type(error).__name__})"
+        return facts
+
+    def get_diagnostics(self):
+        """A report the user can paste when asking for help: no paths, names or question content."""
+        extra = [self._source["root"]] if self._source else []
+        try:
+            facts = self._diagnostic_facts()
+        except Exception as error:  # noqa: BLE001 - the report must be produced even when the app is broken
+            facts = {"Falha ao coletar o estado": type(error).__name__}
+        return {"text": report(self._state_path.parent, facts, extra_paths=extra)}
+
     # Library ---------------------------------------------------------------------------------
 
     def _store(self) -> LibraryStore:
@@ -213,6 +261,7 @@ class InstallationApi:
         try:
             return action()
         except (OSError, TypeError, ValueError, RuntimeError, sqlite3.Error) as error:
+            log.warning("%s: %s", type(error).__name__, error, exc_info=not isinstance(error, ValueError))
             return {"error": str(error)}
 
     def library_list(self, status=None, topic=None, search=None):
@@ -500,14 +549,20 @@ class InstallationApi:
         try:
             result = action()
         except GameRunningError as error:
+            log.info("Gravação recusada: %s", error)
             return {"error": str(error), "kind": "running"}
         except StaleError as error:
+            log.info("Gravação recusada: %s", error)
             self._forget_discovery()
             return {"error": str(error), "kind": "stale"}
         except DivergedError as error:
+            log.warning("Gravação recusada: %s", error)
             return {"error": str(error), "kind": "diverged", "paths": error.paths}
         except (ApplyError, BackupError, OSError, RuntimeError, ValueError) as error:
+            log.error("Gravação falhou: %s", error, exc_info=not isinstance(error, ValueError))
             return {"error": str(error)}
+        log.info("Gravação concluída: %s", {key: value for key, value in result.items() if key != "files"}
+                 if isinstance(result, dict) else result)
         self._forget_discovery()
         response = {"result": result, "status": self.get_apply_status()}
         if before is not None:
@@ -1018,5 +1073,6 @@ def create_window(state_path: Path | None = None):
 
 
 if __name__ == "__main__":
-    create_window()
-    webview.start(gui="edgechromium")
+    from .app import main
+
+    raise SystemExit(main())

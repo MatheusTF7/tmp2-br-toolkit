@@ -1,0 +1,42 @@
+TMP2 BR Toolkit
+===============
+
+Ferramenta local para revisar, corrigir e trocar as perguntas em português do Trivia Murder Party 2
+(The Jackbox Party Starter). Não é um produto oficial e não acompanha nenhum conteúdo do jogo.
+
+Requisitos
+----------
+- Windows 10 ou 11, 64 bits.
+- Microsoft Edge WebView2 Runtime. Já vem no Windows 11; se faltar, o aplicativo avisa e indica
+  onde baixar (https://developer.microsoft.com/microsoft-edge/webview2/).
+- O jogo instalado pela Steam.
+
+Como usar
+---------
+1. Extraia a pasta inteira em qualquer lugar e abra "TMP2 BR Toolkit.exe".
+2. Em Instalação, selecione o executável do Starter Pack e a pasta do jogo e clique em Ler instalação.
+   A leitura não altera nada.
+3. Em Modelos, baixe e ative uma voz de narração.
+4. Na Biblioteca, importe ou escreva perguntas, revise, ouça a narração até o fim e aprove.
+5. No Mix Shuffle, sorteie um lote, gere os áudios e aplique com o jogo fechado.
+   Fix Questions corrige perguntas originais com defeito.
+6. Para desfazer tudo, feche o jogo e use Restaurar originais.
+
+Antes da primeira gravação, o aplicativo guarda uma cópia dos arquivos originais que vai alterar.
+Depois de uma atualização do jogo pela Steam, ele pede para revisar e criar uma nova linha de base.
+
+Onde ficam os dados
+-------------------
+Tudo fica em %LOCALAPPDATA%\TMP2 BR Toolkit: biblioteca, cópias dos originais, cache de áudio,
+vozes baixadas e logs (pasta logs). Apagar a pasta do aplicativo não apaga esses dados.
+
+Problemas
+---------
+Em Aparência > Sobre e diagnóstico, "Copiar diagnóstico" copia um relatório sem caminhos nem nomes
+de usuário, para anexar a um relato de problema.
+
+Licenças
+--------
+A pasta "licencas" traz a licença de cada componente incluído. O Piper, os dados do eSpeak NG e a
+compilação do FFmpeg incluída são GPL-3.0-or-later. As vozes são baixadas à parte, cada uma com a
+própria ficha.

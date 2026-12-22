@@ -6,9 +6,15 @@ Plano de retomada de 21/12/2026 · Nome do repositório `tmp2-br-toolkit`
 
 Criar uma ferramenta local para revisar e renovar as perguntas de Trivia Murder Party 2 em português brasileiro. O jogador escolhe uma lista e o tamanho do lote. O programa sorteia perguntas aprovadas, mostra o que vai mudar e, mediante confirmação, substitui apenas posições compatíveis. O catálogo do programa pode crescer sem aumentar o número de posições do jogo.
 
-**Estado atual** — Fase 1, prova controlada. A janela desktop lê e salva o inventário local e mostra as posições do TMP2 em PT-BR com vínculos reconhecidos entre catálogo, pergunta, gabarito e áudio. A prévia gera a narração e a introdução localmente e, com confirmação explícita, aplica a troca de uma pergunta e restaura os originais. O Fix Questions encontra problemas nas perguntas originais e aplica correções aprovadas em várias posições de uma vez. O Mix Shuffle sorteia lotes de perguntas aprovadas, gera os áudios em segundo plano e registra o histórico de cada lote aplicado. O Histórico reproduz lotes anteriores, e a Instalação oferece uma nova linha de base quando o jogo é atualizado. O plano até a v1 está em [docs/plano-v1.md](docs/plano-v1.md).
+**Estado atual** — Fase 1, prova controlada. A janela desktop lê e salva o inventário local e mostra as posições do TMP2 em PT-BR com vínculos reconhecidos entre catálogo, pergunta, gabarito e áudio. A prévia gera a narração e a introdução localmente e, com confirmação explícita, aplica a troca de uma pergunta e restaura os originais. O Fix Questions encontra problemas nas perguntas originais e aplica correções aprovadas em várias posições de uma vez. O Mix Shuffle sorteia lotes de perguntas aprovadas, gera os áudios em segundo plano e registra o histórico de cada lote aplicado. O Histórico reproduz lotes anteriores, e a Instalação oferece uma nova linha de base quando o jogo é atualizado. O app tem logs locais, um aviso de erro com diagnóstico sem caminhos e um pacote Windows gerado por script. O plano até a v1 está em [docs/plano-v1.md](docs/plano-v1.md). Falta a prova no jogo de verdade e a decisão da licença antes do primeiro release ([docs/licencas.md](docs/licencas.md)).
 
-## Executar no Windows
+## Usar a versão empacotada
+
+Extraia o zip `TMP2-BR-Toolkit-<versão>-win64.zip` e abra `TMP2 BR Toolkit.exe`. Não é preciso instalar Python. O Windows 11 já traz o WebView2; se ele faltar, o app avisa e indica onde baixar. O `LEIA-ME.txt` da pasta resume o uso, e a pasta `licencas` traz a licença de cada componente incluído.
+
+Os dados ficam em `%LOCALAPPDATA%\TMP2 BR Toolkit`: biblioteca, cópias dos originais, cache de áudio, vozes e logs (`logs\toolkit.log`, com rotação a cada 1 MB e três arquivos antigos). Em **Aparência > Sobre e diagnóstico**, **Copiar diagnóstico** gera um relatório sem caminhos, nomes de usuário nem e-mails. Um erro na interface aparece num aviso no topo da janela, com o mesmo botão.
+
+## Executar no Windows a partir do código
 
 Instale o Python 3 e o runtime Microsoft Edge WebView2. Abra o PowerShell na pasta que contém este README.
 
@@ -22,7 +28,7 @@ python -m venv .venv
 ### Abrir o aplicativo
 
 ```powershell
-.\.venv\Scripts\python.exe -m tmp2_br_toolkit.desktop
+.\.venv\Scripts\python.exe -m tmp2_br_toolkit
 ```
 
 Use o mesmo comando nas próximas execuções. Ele abre a janela desktop **TMP2 BR Toolkit**.
@@ -222,13 +228,20 @@ python -m tmp2_br_toolkit.inventory --folder 'C:\instalacao-ficticia\Jogo-exempl
 python -m tmp2_br_toolkit.inventory 'C:\instalacao-ficticia\Exemplo.exe'
 ```
 
-**Próximo passo de código** — preparar a aplicação e a restauração controladas de uma única pergunta. Incluir a nova narração e, quando exigida, a nova introdução no mesmo conjunto de troca.
+**Próximo passo** — fazer a prova controlada na instalação usada pela Steam e decidir a licença da toolkit antes do primeiro release ([docs/release-checklist.md](docs/release-checklist.md)).
 
 ## Interface desktop no Windows
 
 A janela usa pywebview com WebView2. HTML, CSS e JavaScript locais seguem a direção visual do mockup. A interface chama uma pequena API Python para abrir o seletor nativo e ler a instalação. Os serviços de catálogo, inferência e áudio ficam no Python e podem evoluir sem depender da janela.
 
-A distribuição pode incluir o runtime Python no executável ou no pacote do aplicativo com PyInstaller. Os modelos serão recursos locais do aplicativo. Uma migração da inferência para JavaScript com ONNX depende de testar os modelos de texto e voz que forem escolhidos.
+### Gerar o pacote de distribuição
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-build.txt
+powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Voice "<modelo .onnx baixado>"
+```
+
+O script roda a auditoria do repositório, o Ruff e o Pytest, gera a pasta `dist\TMP2 BR Toolkit` com o PyInstaller (`onedir`, com o Python, o onnxruntime, o Piper e o ffmpeg), coleta as licenças, executa o autoteste do executável e cria o zip. O autoteste também pode ser rodado à mão: `"TMP2 BR Toolkit.exe" --self-test resultado.json [--voice modelo.onnx]`. Com `--voice`, ele sintetiza uma frase curta e confere o formato do Ogg. As vozes não entram no pacote. O passo a passo do release está em [docs/release-checklist.md](docs/release-checklist.md), e as licenças em [docs/licencas.md](docs/licencas.md).
 
 ## Referência visual da interface · V4.1
 
@@ -245,4 +258,4 @@ O mockup é documentação de design. Os dados e modelos são fictícios, as aç
 
 Na Fase 0, a instalação escolhida pelo usuário é consultada em modo somente leitura. Usar o seletor como entrada da interface e dados sintéticos no desenvolvimento automatizado. Instalar ou selecionar um modelo de voz local para a prova controlada. A confirmação de aplicação autoriza a primeira escrita no jogo.
 
-Manter código de leitura, serviços e interface separados. Usar testes sintéticos independentes de Steam, rede e arquivos reais. Ao haver código Python, executar Pytest e Ruff a cada incremento. Registrar decisões genéricas neste documento e detalhes reais apenas em notas privadas. Manter fora do Git referências, material proprietário, caminhos pessoais, mapeamentos, backups, bancos locais, caches e modelos. Auditar o índice antes de publicar.
+Manter código de leitura, serviços e interface separados. Usar testes sintéticos independentes de Steam, rede e arquivos reais. Ao haver código Python, executar Pytest e Ruff a cada incremento. Registrar decisões genéricas neste documento e detalhes reais apenas em notas privadas. Manter fora do Git referências, material proprietário, caminhos pessoais, mapeamentos, backups, bancos locais, caches e modelos. Auditar o índice antes de publicar com `python tools/audit_repo.py`.

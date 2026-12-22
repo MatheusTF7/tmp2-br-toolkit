@@ -6,6 +6,7 @@
   <title>TMP2 BR Toolkit</title>
   <link rel="icon" type="image/svg+xml" href="../../assets/brand/favicon.svg">
   <link rel="stylesheet" href="style.css">
+  <script src="errors.js"></script>
   <script src="shell.js" defer></script>
   <script src="installation.js" defer></script>
   <script src="library.js" defer></script>
@@ -34,6 +35,14 @@
     <p id="install-chip" class="rail-chip" role="status" aria-live="polite" hidden></p>
   </aside>
   <main>
+    <div id="error-banner" class="notice error-banner" role="alert" hidden>
+      <p><strong>Algo deu errado na interface.</strong> <span id="error-banner-text"></span></p>
+      <p>O erro ficou no log local. Se quiser ajuda, copie o diagnóstico: ele não inclui caminhos, nomes nem o conteúdo das perguntas.</p>
+      <div class="actions tight">
+        <button id="error-copy" type="button">Copiar diagnóstico</button>
+        <button id="error-dismiss" type="button">Fechar</button>
+      </div>
+    </div>
     <div id="installation-page" class="page" data-screen="installation">
     <header class="page-header">
       <h1 tabindex="-1">Instalação do jogo</h1>
@@ -555,6 +564,17 @@
         </section>
         <p id="appearance-status" class="feedback" role="status" aria-live="polite"></p>
       </form>
+      <section class="card" aria-labelledby="about-title">
+        <h2 id="about-title">Sobre e diagnóstico</h2>
+        <p id="about-version">TMP2 BR Toolkit</p>
+        <p>Os registros ficam em <code>%LOCALAPPDATA%\TMP2 BR Toolkit\logs</code>. O diagnóstico reúne versões, contagens e as últimas linhas do log, sem caminhos, nomes ou perguntas.</p>
+        <div class="actions">
+          <button id="about-copy" type="button">Copiar diagnóstico</button>
+          <button id="about-show" type="button">Ver diagnóstico</button>
+        </div>
+        <p id="about-status" role="status" aria-live="polite"></p>
+        <pre id="about-report" class="path" hidden></pre>
+      </section>
     </div>
   </main>
 </body>

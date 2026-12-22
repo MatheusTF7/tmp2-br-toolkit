@@ -364,6 +364,10 @@ button.link:enabled:hover { background: none; color: var(--stamp); }
 .history-list .data-table { margin-top: 10px; }
 .history-list .actions { margin-top: 10px; }
 
+.error-banner { margin-bottom: 18px; }
+.error-banner p { margin: 0 0 6px; }
+#about-report { max-height: 320px; overflow: auto; white-space: pre-wrap; }
+
 @container (max-width: 570px) {
   #comparison, #preview-choices, .filters, .field-row, .fix-compare { grid-template-columns: 1fr; }
 }

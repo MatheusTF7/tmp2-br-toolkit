@@ -21,3 +21,5 @@ __pycache__/
 *.bank
 *.usm
 /.github/modernize/.runtime/
+/build/
+/dist/
