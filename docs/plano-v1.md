@@ -30,20 +30,23 @@ Tudo isso com histórico, recuperação após falha e um executável distribuív
 
 ## v0.2: Base para escrita
 
-**Mapa de escrita**
+**Mapa de escrita** (concluído)
 
-- Estender a descoberta para devolver um `SlotMap` por posição, com:
-  - o arquivo do catálogo, o caminho até a linha e as chaves de enunciado, roteiro, introdução, texto e marcação de cada alternativa;
-  - o arquivo de dados da voz e a entrada que referencia cada áudio;
-  - o SHA-256 de cada arquivo envolvido.
-- O mapa fica em memória ou no cache local, nunca no Git.
+- `discover_installation` devolve um `Discovery` com um `SlotMap` por posição:
+  - o arquivo do catálogo, o caminho JSON até a linha e as chaves de enunciado, roteiro, introdução, texto e marcação das alternativas;
+  - para cada faixa, o arquivo de índice, o caminho até a entrada, as chaves do nome e do roteiro e o formato do áudio;
+  - o SHA-256 de cada arquivo envolvido (`SlotMap.files` lista cada um uma vez).
+- O mapa fica só em memória. `discover_local_position` continua entregando à interface apenas `positions` e `blocked`.
+- Cada posição bloqueada traz o motivo.
+- A narração é identificada pela faixa presente em todas as posições. A âncora (roteiro igual ao enunciado) só desempata. Uma âncora bloqueada não derruba mais as demais posições.
+- Se o roteiro nunca difere do enunciado, a descoberta bloqueia em vez de adivinhar qual campo é a fala.
+- Conferido na instalação local: o mesmo número de posições do leitor anterior, todas com mapa. Os únicos bloqueios são alternativas visualmente repetidas.
 
 **Um único caminho de descoberta** (concluído)
 
 - Formato `question-fixture.v1` removido.
 - `tmp2_br_toolkit/synthetic_installation.py` gera uma árvore com nomes inventados e a mesma forma genérica: catálogo PT-BR, pastas por id, JSON de voz e cabeçalho Ogg Vorbis falso. Fica no pacote porque o `preview_demo` também usa o gerador e substitui os cabeçalhos por tons reais.
-- Achado: a descoberta depende de pelo menos uma posição "âncora" (sem introdução e com roteiro igual ao enunciado). Se essa âncora ficar bloqueada, todas as posições somem. Avaliar no `SlotMap` uma inferência mais robusta dos papéis.
-- Lacuna: o leitor real não informa o motivo do bloqueio por posição, só no nível do catálogo. Incluir os motivos junto com o `SlotMap`.
+- Os dois achados desta etapa (âncora única e bloqueios sem motivo) foram resolvidos no mapa de escrita.
 
 **Escrita de JSON preservando o formato**
 

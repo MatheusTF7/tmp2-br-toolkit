@@ -1,57 +1,171 @@
-"""Read positions whose questions, answers and narration can be linked locally."""
+"""Read positions whose questions, answers and narration can be linked locally.
 
+Besides the content shown in the preview, discovery records a ``SlotMap`` per position: where
+each value lives in the installation files and the hash each file had when it was read. A later
+replacement edits exactly those locations and refuses to run if any file changed meanwhile.
+"""
+
+import hashlib
 import json
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
+from .audio_format import AudioFormat, read_audio_format
 from .inventory import listed_file
+
+JsonPath = tuple[str | int, ...]
+
+
+class Blocked(Exception):
+    """A position cannot be linked unambiguously; the message explains why."""
 
 
 @dataclass(frozen=True)
-class VoiceLink:
-    audio: str
+class FileRef:
+    path: str
+    sha256: str
+
+
+@dataclass(frozen=True)
+class TrackMap:
+    """An audio track and the index entry that ties it to its spoken script."""
+
+    audio: FileRef
+    format: AudioFormat
+    index: FileRef
+    entry: JsonPath
+    name_key: str
+    script_key: str
+
+
+@dataclass(frozen=True)
+class SlotMap:
+    """Every location a replacement must change for one position."""
+
+    id: str
+    catalog: FileRef
+    row: JsonPath
+    prompt_key: str
+    script_key: str
+    options_key: str
+    option_text_key: str
+    option_flag_key: str
+    narration: TrackMap
+    intro_key: str | None = None
+    introduction: TrackMap | None = None
+
+    @property
+    def files(self) -> tuple[FileRef, ...]:
+        tracks = [self.narration, *([self.introduction] if self.introduction else [])]
+        refs = [self.catalog, *(ref for track in tracks for ref in (track.index, track.audio))]
+        return tuple(dict.fromkeys(refs))
+
+
+@dataclass(frozen=True)
+class Discovery:
+    positions: list[dict] = field(default_factory=list)
+    blocked: list[dict] = field(default_factory=list)
+    slot_maps: dict[str, SlotMap] = field(default_factory=dict)
+
+    def to_json(self) -> dict:
+        return {"positions": self.positions, "blocked": self.blocked}
+
+
+@dataclass(frozen=True)
+class _Answer:
+    key: str
+    text_key: str
+    flag_key: str
+    options: list[str]
+    correct: int
+
+
+@dataclass(frozen=True)
+class _Link:
+    track: TrackMap
     script: str
     fields: frozenset[str]
 
 
-def _read_record(path: Path) -> dict | None:
+@dataclass(frozen=True)
+class _Sample:
+    slot_id: str
+    row_path: JsonPath
+    row: dict
+    answer: _Answer
+    voices: dict[str, _Link]
+
+
+def _load(root: Path, files: set[str], name: str) -> tuple[bytes, FileRef]:
+    data = listed_file(root, files, name).read_bytes()
+    return data, FileRef(name, hashlib.sha256(data).hexdigest())
+
+
+def _parse_record(data: bytes) -> dict | None:
     try:
-        with path.open(encoding="utf-8-sig") as source:
-            if source.read(1) not in ("{", " ", "\t", "\r", "\n"):
-                return None
-            source.seek(0)
-            data = json.load(source)
-    except (OSError, ValueError):
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
         return None
-    return data if isinstance(data, dict) else None
+    if not text or text[0] not in ("{", " ", "\t", "\r", "\n"):
+        return None
+    try:
+        record = json.loads(text)
+    except ValueError:
+        return None
+    return record if isinstance(record, dict) else None
 
 
 def _arrays(record: dict):
-    return (value for value in record.values() if isinstance(value, list))
+    return ((key, value) for key, value in record.items() if isinstance(value, list))
 
 
 def _strings(record: dict):
-    return (value for value in record.values() if isinstance(value, str) and value.strip())
+    return ((key, value) for key, value in record.items() if isinstance(value, str) and value.strip())
 
 
-def _answer(row: dict) -> tuple[list[str], int] | None:
+def _option_keys(option) -> tuple[str, str, str, bool] | None:
+    if not isinstance(option, dict):
+        return None
+    labels = list(_strings(option))
+    marks = [(key, value) for key, value in option.items() if isinstance(value, bool)]
+    if len(labels) != 1 or len(marks) != 1:
+        return None
+    return labels[0][0], labels[0][1], marks[0][0], marks[0][1]
+
+
+def _answer(row: dict) -> _Answer:
     matches = []
-    for options in _arrays(row):
-        texts = []
-        flags = []
-        for option in options:
-            if not isinstance(option, dict):
-                break
-            labels = list(_strings(option))
-            marked = [item for item in option.values() if isinstance(item, bool)]
-            if len(labels) != 1 or len(marked) != 1:
-                break
-            texts.append(labels[0])
-            flags.append(marked[0])
-        if len({text.strip().casefold() for text in texts}) == len(options) >= 2 and sum(flags) == 1:
-            matches.append((texts, flags.index(True)))
-    return matches[0] if len(matches) == 1 else None
+    reason = "Alternativas não reconhecidas."
+    for key, options in _arrays(row):
+        parsed = [_option_keys(option) for option in options]
+        if len(options) < 2 or None in parsed:
+            continue
+        if len({(text_key, flag_key) for text_key, _, flag_key, _ in parsed}) != 1:
+            reason = "As alternativas usam campos diferentes entre si."
+            continue
+        texts = [text for _, text, _, _ in parsed]
+        flags = [flag for _, _, _, flag in parsed]
+        if len({text.strip().casefold() for text in texts}) != len(texts):
+            reason = "Alternativas visualmente repetidas."
+            continue
+        if sum(flags) != 1:
+            reason = "Gabarito ausente ou com mais de uma alternativa correta."
+            continue
+        matches.append(_Answer(key, parsed[0][0], parsed[0][2], texts, flags.index(True)))
+    if len(matches) > 1:
+        raise Blocked("Mais de uma lista de alternativas na mesma pergunta.")
+    if not matches:
+        raise Blocked(reason)
+    return matches[0]
+
+
+def _has_answer(row: dict) -> bool:
+    try:
+        _answer(row)
+    except Blocked:
+        return False
+    return True
 
 
 def _catalogs(root: Path, files: set[str], directories: list[str]):
@@ -66,65 +180,76 @@ def _catalogs(root: Path, files: set[str], directories: list[str]):
         if not children.get(family) or "pt-br" not in (part.casefold() for part in path.parts):
             continue
         try:
-            data = _read_record(listed_file(root, files, name))
+            data, ref = _load(root, files, name)
         except (OSError, RuntimeError, ValueError):
             continue
-        if data is None:
+        record = _parse_record(data)
+        if record is None:
             continue
 
-        for rows in _arrays(data):
+        for key, rows in _arrays(record):
             if not rows or not all(isinstance(row, dict) for row in rows):
                 continue
             pairs = []
-            for row in rows:
-                ids = children[family].intersection(_strings(row))
+            for index, row in enumerate(rows):
+                ids = children[family].intersection(value for _, value in _strings(row))
                 if len(ids) == 1:
-                    pairs.append((ids.pop(), row))
-            if len(pairs) == len(rows) and any(_answer(row) for _, row in pairs):
-                yield family, pairs
+                    pairs.append((ids.pop(), (key, index), row))
+            if len(pairs) == len(rows) and any(_has_answer(row) for _, _, row in pairs):
+                yield family, ref, pairs
 
 
-def _is_vorbis(path: Path) -> bool:
-    with path.open("rb") as audio:
-        header = audio.read(27)
-        if len(header) != 27 or not header.startswith(b"OggS"):
-            return False
-        audio.read(header[26])
-        return audio.read(7) == b"\x01vorbis"
+def _is_vorbis(data: bytes) -> bool:
+    if len(data) < 27 or not data.startswith(b"OggS"):
+        return False
+    offset = 27 + data[26]
+    return data[offset : offset + 7] == b"\x01vorbis"
 
 
-def _voice_links(root: Path, files: set[str], relative_paths: list[str], row: dict):
-    paths = [listed_file(root, files, name) for name in relative_paths]
-    tracks = [path for path in paths if _is_vorbis(path)]
-    if not 1 <= len(tracks) <= 2 or len({track.stem.casefold() for track in tracks}) != len(tracks):
-        return None
+def _voice_links(root: Path, files: set[str], names: list[str], row: dict) -> dict[str, _Link]:
+    loaded = [(name, *_load(root, files, name)) for name in names]
+    tracks = [(name, data, ref) for name, data, ref in loaded if _is_vorbis(data)]
+    if not tracks:
+        raise Blocked("Nenhum áudio Ogg Vorbis na pasta da posição.")
+    if len(tracks) > 2:
+        raise Blocked("A pasta da posição tem mais de dois áudios.")
+    if len({PurePosixPath(name).stem.casefold() for name, _, _ in tracks}) != len(tracks):
+        raise Blocked("Áudios da posição com nomes repetidos.")
 
     entries = []
-    for path in paths:
-        if path in tracks:
+    track_names = {name for name, _, _ in tracks}
+    for name, data, ref in loaded:
+        if name in track_names or (record := _parse_record(data)) is None:
             continue
-        data = _read_record(path)
-        if data is None:
-            continue
-        for records in _arrays(data):
-            entries.extend(set(_strings(entry)) for entry in records if isinstance(entry, dict))
+        for key, records in _arrays(record):
+            entries.extend((ref, (key, index), entry) for index, entry in enumerate(records) if isinstance(entry, dict))
 
-    voice = {}
-    for track in tracks:
-        names = {track.name, track.stem}
-        matches = [entry - names for entry in entries if entry & names]
+    row_texts = dict(_strings(row))
+    voices = {}
+    for name, data, audio_ref in tracks:
+        path = PurePosixPath(name)
+        labels = {path.name, path.stem}
+        matches = [item for item in entries if labels & {value for _, value in _strings(item[2])}]
         if len(matches) != 1:
-            return None
-        matching_fields = {
-            key: value for key, value in row.items() if isinstance(value, str) and value in matches[0]
-        }
-        scripts = set(matching_fields.values())
+            raise Blocked("Vínculo do áudio ausente ou ambíguo no índice da posição.")
+        index_ref, entry_path, entry = matches[0]
+        name_keys = [key for key, value in _strings(entry) if value in labels]
+        others = {key: value for key, value in _strings(entry) if value not in labels}
+        fields = {key: value for key, value in row_texts.items() if value in others.values()}
+        scripts = set(fields.values())
         if len(scripts) != 1:
-            return None
-        voice[track.stem.casefold()] = VoiceLink(
-            track.relative_to(root).as_posix(), scripts.pop(), frozenset(matching_fields)
-        )
-    return voice
+            raise Blocked("O roteiro do áudio não corresponde a um único texto da pergunta.")
+        script = scripts.pop()
+        script_keys = [key for key, value in others.items() if value == script]
+        if len(name_keys) != 1 or len(script_keys) != 1:
+            raise Blocked("O índice do áudio tem campos ambíguos.")
+        try:
+            audio_format = read_audio_format(data)
+        except ValueError as error:
+            raise Blocked("Cabeçalho de áudio inválido.") from error
+        track = TrackMap(audio_ref, audio_format, index_ref, entry_path, name_keys[0], script_keys[0])
+        voices[path.stem.casefold()] = _Link(track, script, frozenset(fields))
+    return voices
 
 
 def _shared_field(field_sets) -> str | None:
@@ -134,94 +259,126 @@ def _shared_field(field_sets) -> str | None:
     return shared.pop() if shared and len(shared) == 1 else None
 
 
-def _resolved_positions(samples: list[tuple]) -> list[dict]:
-    # A single linked track whose script agrees with two catalog fields anchors the narration role.
+def _primary_track(samples: list[_Sample]) -> str | None:
+    """Name the narration track: present in every position, or the only one that repeats the prompt."""
+    everywhere = set.intersection(*(set(sample.voices) for sample in samples))
+    if len(everywhere) == 1:
+        return everywhere.pop()
     anchors = {
-        name
-        for _, _, _, voices in samples if len(voices) == 1
-        for name, link in voices.items() if len(link.fields) > 1
+        name for sample in samples if len(sample.voices) == 1
+        for name, link in sample.voices.items() if len(link.fields) > 1
     }
-    primary = next(iter(anchors)) if len(anchors) == 1 else None
-    main_links = [voices[primary] for _, _, _, voices in samples if primary in voices]
+    return anchors.pop() if len(anchors) == 1 else None
+
+
+def _resolve(samples: list[_Sample], catalog: FileRef):
+    if not samples:
+        return [], [], {}
+    primary = _primary_track(samples)
+    main_links = [sample.voices[primary] for sample in samples if primary in sample.voices]
     script_field = _shared_field(link.fields for link in main_links)
     prompt_field = _shared_field(
         link.fields - {script_field} for link in main_links if script_field and len(link.fields) > 1
     )
     intro_field = _shared_field(
         link.fields - {script_field, prompt_field}
-        for _, _, _, voices in samples if primary in voices
-        for name, link in voices.items() if name != primary
+        for sample in samples if primary in sample.voices
+        for name, link in sample.voices.items() if name != primary
     )
 
-    positions = []
-    for slot_id, row, (options, correct), voices in samples:
-        voice = voices.get(primary)
-        if voice is None and primary is None and len(voices) == 1:
-            voice = next(iter(voices.values()))
-        if voice is None:
+    positions, blocked, slot_maps = [], [], {}
+    for sample in samples:
+        try:
+            voice = sample.voices.get(primary)
+            if voice is None or script_field not in voice.fields:
+                raise Blocked("Narração da posição não identificada.")
+            prompt = sample.row.get(prompt_field) if prompt_field else None
+            if not isinstance(prompt, str) or not prompt.strip():
+                raise Blocked("Enunciado da posição não identificado.")
+
+            introduction = next((link for name, link in sample.voices.items() if name != primary), None)
+            intro_script = sample.row.get(intro_field) if intro_field else None
+            expects_intro = isinstance(intro_script, str) and bool(intro_script.strip())
+            if intro_field and expects_intro and introduction is None:
+                raise Blocked("A introdução prevista no catálogo não tem áudio vinculado.")
+            if intro_field and introduction and not expects_intro:
+                raise Blocked("O áudio de introdução não tem texto correspondente no catálogo.")
+            intro_key = None
+            if introduction:
+                if introduction.fields & voice.fields:
+                    raise Blocked("Introdução e narração usam o mesmo texto.")
+                intro_key = intro_field or _shared_field([introduction.fields - {script_field, prompt_field}])
+                if intro_key is None:
+                    raise Blocked("Campo da introdução ambíguo.")
+        except Blocked as reason:
+            blocked.append({"position": sample.slot_id, "reason": str(reason)})
             continue
 
-        prompt = row.get(prompt_field) if prompt_field else None
-        if not prompt_field and len(voice.fields) > 1:
-            prompt = voice.script
-        if not isinstance(prompt, str) or not prompt.strip():
-            continue
-
-        introduction = next((link for link in voices.values() if link != voice), None)
-        intro_script = row.get(intro_field)
-        expects_intro = isinstance(intro_script, str) and bool(intro_script.strip())
-        if intro_field and expects_intro != (introduction is not None):
-            continue
-        if introduction and (introduction.fields & voice.fields):
-            continue
-
+        answer = sample.answer
         position = {
-            "id": slot_id,
+            "id": sample.slot_id,
             "prompt": prompt,
             "narrationScript": voice.script,
-            "options": options,
-            "correctIndex": correct,
-            "audio": voice.audio,
-            "audioType": "audio/ogg",
+            "options": answer.options,
+            "correctIndex": answer.correct,
+            "audio": voice.track.audio.path,
+            "audioType": voice.track.format.media_type,
         }
         if introduction:
-            position["introduction"] = {"script": introduction.script, "audio": introduction.audio}
+            position["introduction"] = {"script": introduction.script, "audio": introduction.track.audio.path}
         positions.append(position)
+        slot_maps[sample.slot_id] = SlotMap(
+            id=sample.slot_id,
+            catalog=catalog,
+            row=sample.row_path,
+            prompt_key=prompt_field,
+            script_key=script_field,
+            options_key=answer.key,
+            option_text_key=answer.text_key,
+            option_flag_key=answer.flag_key,
+            narration=voice.track,
+            intro_key=intro_key,
+            introduction=introduction.track if introduction else None,
+        )
+    return positions, blocked, slot_maps
 
-    return positions
 
-
-def discover_local_position(inventory: dict) -> dict:
+def discover_installation(inventory: dict) -> Discovery:
     """Resolve question and audio roles in the unique largest linked catalog."""
     root = Path(inventory["root"])
     files = set(inventory["files"])
-    candidates = sorted(_catalogs(root, files, inventory["directories"]), key=lambda item: -len(item[1]))
+    candidates = sorted(_catalogs(root, files, inventory["directories"]), key=lambda item: -len(item[2]))
     if not candidates:
-        return {"positions": [], "blocked": []}
-    family, rows = candidates[0]
-    if len(candidates) > 1 and len(candidates[1][1]) == len(rows):
-        return {"positions": [], "blocked": [{"position": "PT-BR", "reason": "Catálogo ambíguo."}]}
+        return Discovery(blocked=[{"position": "PT-BR", "reason": "Nenhum catálogo PT-BR com perguntas reconhecido."}])
+    family, catalog, rows = candidates[0]
+    if len(candidates) > 1 and len(candidates[1][2]) == len(rows):
+        return Discovery(blocked=[{"position": "PT-BR", "reason": "Catálogo ambíguo."}])
 
     by_folder = defaultdict(list)
     for name in sorted(files):
         by_folder[PurePosixPath(name).parent].append(name)
 
-    ids = Counter(slot_id for slot_id, _ in rows)
-    samples = []
-    for slot_id, row in rows:
-        answer = _answer(row)
-        if ids[slot_id] != 1 or answer is None:
-            continue
+    ids = Counter(slot_id for slot_id, _, _ in rows)
+    samples, blocked = [], []
+    for slot_id, row_path, row in rows:
         try:
+            if ids[slot_id] != 1:
+                raise Blocked("Mais de uma linha do catálogo usa este identificador.")
+            answer = _answer(row)
             voices = _voice_links(root, files, by_folder.get(family / slot_id, []), row)
-        except (OSError, RuntimeError, ValueError):
+        except Blocked as reason:
+            blocked.append({"position": slot_id, "reason": str(reason)})
             continue
-        if voices:
-            samples.append((slot_id, row, answer, voices))
+        except (OSError, RuntimeError, ValueError):
+            blocked.append({"position": slot_id, "reason": "Arquivo ausente ou ilegível. Atualize o inventário."})
+            continue
+        samples.append(_Sample(slot_id, row_path, row, answer, voices))
 
-    positions = _resolved_positions(samples)
+    positions, unresolved, slot_maps = _resolve(samples, catalog)
     positions.sort(key=lambda item: (item["prompt"] == item["narrationScript"], "introduction" not in item))
-    if positions:
-        return {"positions": positions, "blocked": []}
+    return Discovery(positions, blocked + unresolved, slot_maps)
 
-    return {"positions": [], "blocked": [{"position": "PT-BR", "reason": "Nenhum vínculo inequívoco encontrado."}]}
+
+def discover_local_position(inventory: dict) -> dict:
+    """Return the JSON-ready discovery used by the desktop interface."""
+    return discover_installation(inventory).to_json()

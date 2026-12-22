@@ -4,40 +4,13 @@ import base64
 import io
 import subprocess
 import wave
-from dataclasses import dataclass
 from pathlib import Path
+
+from .audio_format import AudioFormat, read_audio_format
 
 VOICE_FILTER = "highpass=f=80,acompressor=threshold=-18dB:ratio=2.2,aecho=0.9:0.85:45:0.12,alimiter=limit=0.9"
 PCM_FORMATS = {1: "u8", 2: "s16le", 3: "s24le", 4: "s32le"}
 SAMPLE_SCRIPT = "A próxima pergunta é sobre o Brasil. Você está pronto? Vamos começar!"
-
-
-@dataclass(frozen=True)
-class AudioFormat:
-    media_type: str
-    sample_rate: int
-    channels: int
-    sample_width: int | None = None
-
-
-def read_audio_format(audio: bytes) -> AudioFormat:
-    if audio.startswith(b"OggS"):
-        if len(audio) >= 27:
-            offset = 27 + audio[26]
-            if len(audio) >= offset + 30 and audio[offset : offset + 7] == b"\x01vorbis":
-                channels = audio[offset + 11]
-                rate = int.from_bytes(audio[offset + 12 : offset + 16], "little")
-                if rate and channels:
-                    return AudioFormat("audio/ogg", rate, channels)
-        raise ValueError("O áudio de referência Ogg Vorbis tem um cabeçalho inválido.")
-
-    try:
-        with wave.open(io.BytesIO(audio), "rb") as clip:
-            if clip.readframes(1):
-                return AudioFormat("audio/wav", clip.getframerate(), clip.getnchannels(), clip.getsampwidth())
-    except (EOFError, wave.Error) as error:
-        raise ValueError("O áudio de referência precisa ser WAV ou Ogg Vorbis.") from error
-    raise ValueError("O áudio de referência WAV está vazio.")
 
 
 def introduction_script(question: dict) -> str:
