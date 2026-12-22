@@ -6,7 +6,7 @@ Plano de retomada de 21/12/2026 · Nome do repositório `tmp2-br-toolkit`
 
 Criar uma ferramenta local para revisar e renovar as perguntas de Trivia Murder Party 2 em português brasileiro. O jogador escolhe uma lista e o tamanho do lote. O programa sorteia perguntas aprovadas, mostra o que vai mudar e, mediante confirmação, substitui apenas posições compatíveis. O catálogo do programa pode crescer sem aumentar o número de posições do jogo.
 
-**Estado atual** — Fase 1, prova controlada. A janela desktop lê e salva o inventário local e mostra as posições do TMP2 em PT-BR com vínculos reconhecidos entre catálogo, pergunta, gabarito e áudio. A prévia gera a narração e a introdução localmente e, com confirmação explícita, aplica a troca de uma pergunta e restaura os originais. O Fix Questions encontra problemas nas perguntas originais e aplica correções aprovadas em várias posições de uma vez. O Mix Shuffle sorteia lotes de perguntas aprovadas, gera os áudios em segundo plano e registra o histórico de cada lote aplicado. O Histórico reproduz lotes anteriores, e a Instalação oferece uma nova linha de base quando o jogo é atualizado. O app tem logs locais, um aviso de erro com diagnóstico sem caminhos e um pacote Windows gerado por script. O plano até a v1 está em [docs/plano-v1.md](docs/plano-v1.md). Falta a prova no jogo de verdade e a decisão da licença antes do primeiro release ([docs/licencas.md](docs/licencas.md)).
+**Estado atual** — Fase 1, prova controlada. A janela desktop lê e salva o inventário local e mostra as posições do TMP2 em PT-BR com vínculos reconhecidos entre catálogo, pergunta, gabarito e áudio. A prévia gera a narração e a introdução localmente e, com confirmação explícita, aplica a troca de uma pergunta e restaura os originais. O Fix Questions encontra problemas nas perguntas originais e aplica correções aprovadas em várias posições de uma vez. O Mix Shuffle sorteia lotes de perguntas aprovadas, gera os áudios em segundo plano e registra o histórico de cada lote aplicado. O Histórico reproduz lotes anteriores, e a Instalação oferece uma nova linha de base quando o jogo é atualizado. O app tem logs locais, um aviso de erro com diagnóstico sem caminhos e um pacote Windows gerado por script. O plano até a v1 está em [docs/plano-v1.md](docs/plano-v1.md). Falta a prova no jogo de verdade antes do primeiro release.
 
 ## Usar a versão empacotada
 
@@ -228,7 +228,7 @@ python -m tmp2_br_toolkit.inventory --folder 'C:\instalacao-ficticia\Jogo-exempl
 python -m tmp2_br_toolkit.inventory 'C:\instalacao-ficticia\Exemplo.exe'
 ```
 
-**Próximo passo** — fazer a prova controlada na instalação usada pela Steam e decidir a licença da toolkit antes do primeiro release ([docs/release-checklist.md](docs/release-checklist.md)).
+**Próximo passo** — fazer a prova controlada na instalação usada pela Steam antes do primeiro release ([docs/release-checklist.md](docs/release-checklist.md)).
 
 ## Interface desktop no Windows
 
@@ -253,6 +253,14 @@ Usar o [mockup interativo V4.1](docs/mockups/tmp2-br-v4.1.html) desde a primeira
 - A aparência inicial usa **Pergaminho clássico** e **Listras planas**. Em **Aparência**, combine os três temas dos cartões com os dois fundos. As escolhas são aplicadas na hora e recuperadas ao reabrir a janela.
 
 O mockup é documentação de design. Os dados e modelos são fictícios, as ações são simuladas e recarregar a página reinicia a demonstração. As regras de validação, aplicação e restauração descritas neste README continuam valendo para a implementação.
+
+## Licença
+
+Copyright (C) 2026 colaboradores do TMP2 BR Toolkit.
+
+Este programa é software livre: você pode redistribuí-lo e modificá-lo sob os termos da GNU General Public License publicada pela Free Software Foundation, versão 3 ou (a seu critério) qualquer versão posterior. Ele é distribuído na esperança de ser útil, mas SEM NENHUMA GARANTIA. Veja o texto completo em [LICENSE](LICENSE). O projeto não tem fins comerciais. A GPL permite que outros redistribuam e até vendam cópias, desde que mantenham os créditos e entreguem o código-fonte sob a mesma licença. As licenças dos componentes incluídos estão em [docs/licencas.md](docs/licencas.md).
+
+O TMP2 BR Toolkit não é um produto oficial e não inclui nenhum conteúdo do jogo. Trivia Murder Party e Jackbox são marcas dos seus titulares.
 
 ## Regras de trabalho
 

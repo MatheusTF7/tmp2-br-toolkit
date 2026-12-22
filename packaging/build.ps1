@@ -30,9 +30,10 @@ try {
         Invoke-Step "Ruff" { & $python -m ruff check . }
         Invoke-Step "Pytest" { & $python -m pytest -q }
     }
-    Invoke-Step "PyInstaller" { & $python -m PyInstaller --noconfirm --clean --log-level WARN --distpath dist --workpath build packaging\tmp2-br-toolkit.spec }
+    Invoke-Step "PyInstaller" { & $python -m PyInstaller --noconfirm --clean --log-level ERROR --distpath dist --workpath build packaging\tmp2-br-toolkit.spec }
     Invoke-Step "Licenças de terceiros" { & $python tools\third_party.py (Join-Path $app "licencas") }
     Copy-Item packaging\LEIA-ME.txt (Join-Path $app "LEIA-ME.txt")
+    Copy-Item LICENSE (Join-Path $app "LICENSE.txt")
 
     $report = Join-Path $root "build\self-test.json"
     $arguments = @("--self-test", $report)

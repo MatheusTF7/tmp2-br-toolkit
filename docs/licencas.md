@@ -34,15 +34,20 @@ O Piper e o eSpeak NG rodam no mesmo processo do app. Por isso, o executável di
    - FFmpeg: o código da versão indicada em `licencas/ffmpeg/VERSION.txt`, junto com a configuração da compilação publicada pelo gyan.dev.
 
    Isso pode ser cumprido com links ou cópias junto do release.
-3. **Distribuir o código da toolkit sob uma licença compatível com a GPL-3**, já que ela forma uma obra combinada com o Piper.
+3. **Distribuir o código da toolkit sob uma licença compatível com a GPL-3**, já que ela forma uma obra combinada com o Piper. Isso está resolvido: a toolkit é GPL-3.0-or-later.
 
 O FFmpeg roda em processo separado, o que em geral conta como agregação, e não como obra combinada. Mesmo assim, redistribuir o binário exige o texto da licença e a oferta do código-fonte.
 
+## Licença da toolkit
+
+**GPL-3.0-or-later** ([LICENSE](../LICENSE)), decidida em 22/12/2026. O projeto não tem fins comerciais e pede créditos a quem modificar ou redistribuir. A GPL garante os créditos e o código-fonte aberto em qualquer redistribuição, e combina com o Piper e o eSpeak NG, que vão no executável.
+
+Uma cláusula "sem uso comercial" foi considerada e descartada. A GPL proíbe restrições adicionais, então essa cláusula impediria o zip de incluir o Piper. Além disso, ela tiraria o projeto da categoria de código aberto.
+
+O pacote leva o `LICENSE` na raiz da pasta do app.
+
 ## Decisões pendentes
 
-- **Licença da toolkit.** O repositório ainda não tem `LICENSE`, ou seja, todos os direitos ficam reservados por padrão. Isso não é compatível com distribuir o executável com o Piper dentro.
-  - **Recomendação: GPL-3.0-or-later.** É a escolha mais simples e coerente com os componentes.
-  - A alternativa seria não empacotar o Piper e pedir que o usuário o instale à parte, o que piora muito a instalação.
 - **Vozes.** As fichas baixadas pelo app indicam:
   - Faber: conjunto de dados CC0, ajuste fino feito a partir do checkpoint base "hifi_tts_92". Falta conferir a licença desse checkpoint e do conjunto Hi-Fi TTS que o originou.
   - Cadu: conjunto CC0, base também CC0.

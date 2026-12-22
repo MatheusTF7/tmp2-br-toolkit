@@ -4,7 +4,7 @@ Siga na ordem. Um item que falhar interrompe o release.
 
 ## Antes do build
 
-- [ ] A licença da toolkit foi decidida e o arquivo `LICENSE` está no repositório (ver [licencas.md](licencas.md)).
+- [ ] O `LICENSE` (GPL-3.0-or-later) está no repositório, e [licencas.md](licencas.md) reflete os componentes desta versão.
 - [ ] `__version__` em `tmp2_br_toolkit/__init__.py` tem a versão nova, e o plano e o README descrevem o que entrou.
 - [ ] A árvore de trabalho está limpa (`git status`) e no commit que será publicado.
 - [ ] A prova controlada no jogo foi feita com esta versão, na instalação usada pela Steam (não numa cópia):

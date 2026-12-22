@@ -255,12 +255,12 @@ Montar o esqueleto já na v0.2–v0.4 e preencher a cada versão:
 - Prompt por tema ou conhecimentos gerais. O resultado entra sempre como `rascunho`, com `source: gerada`, e passa pela checagem de duplicatas.
 - Nunca é aprovado automaticamente.
 
-## v1.0: Distribuição (concluído, falta a prova no jogo e a licença)
+## v1.0: Distribuição (concluído, falta a prova no jogo)
 
 - **Build:** `packaging/build.ps1` gera `dist\TMP2 BR Toolkit` com o PyInstaller (`onedir`, spec em `packaging/tmp2-br-toolkit.spec`), com o ffmpeg do `imageio-ffmpeg`, o onnxruntime e o Piper com os dados do eSpeak NG. O zip tem cerca de 110 MB. Os modelos continuam sendo baixados pelo app.
 - **Verificações na abertura:** sem WebView2, o app explica o que falta e fecha. `--self-test [arquivo] [--voice modelo]` confere a interface, o catálogo, o ffmpeg, o onnxruntime, o Piper e o WebView2 no executável e, com uma voz, sintetiza um Ogg 44,1 kHz mono. O build para se o autoteste falhar.
 - **Robustez:** log em `%LOCALAPPDATA%\TMP2 BR Toolkit\logs` com rotação; exceções do Python e da interface vão para o log. Um erro na interface mostra um aviso com "Copiar diagnóstico". O relatório troca caminhos, nome de usuário e e-mails por rótulos. Aparência ganhou "Sobre e diagnóstico".
-- **Licenças:** `tools/third_party.py` coleta as licenças de todas as dependências de execução no pacote e falha se faltar alguma. O levantamento está em [licencas.md](licencas.md). Pendente: escolher a licença da toolkit (recomendado GPL-3.0-or-later, por causa do Piper e do eSpeak NG) e conferir a base "hifi_tts_92" da voz Faber.
+- **Licenças:** `tools/third_party.py` coleta as licenças de todas as dependências de execução no pacote e falha se faltar alguma. O levantamento está em [licencas.md](licencas.md). A toolkit é GPL-3.0-or-later (`LICENSE`). Pendente: conferir a base "hifi_tts_92" da voz Faber.
 - **Release:** `tools/audit_repo.py` confere o índice do Git e os arquivos novos não ignorados (mídia e contêineres do jogo, bancos, modelos, builds, pastas de dados, arquivos grandes, caminhos pessoais, nome de usuário e e-mail do Git). O guia de uso está no README e no `LEIA-ME.txt` do pacote, e o passo a passo em [release-checklist.md](release-checklist.md).
 
 ---

@@ -37,6 +37,8 @@ de usuário, para anexar a um relato de problema.
 
 Licenças
 --------
+O TMP2 BR Toolkit é software livre sob a GNU GPL versão 3 ou posterior (arquivo LICENSE), sem
+nenhuma garantia. Pode ser modificado e redistribuído mantendo os créditos e o código-fonte aberto.
 A pasta "licencas" traz a licença de cada componente incluído. O Piper, os dados do eSpeak NG e a
 compilação do FFmpeg incluída são GPL-3.0-or-later. As vozes são baixadas à parte, cada uma com a
 própria ficha.
