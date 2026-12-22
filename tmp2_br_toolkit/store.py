@@ -72,6 +72,28 @@ MIGRATIONS = (
     );
     CREATE UNIQUE INDEX corrections_original ON corrections(slot_id, original_sha256);
     """,
+    """
+    CREATE TABLE batches (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL CHECK (kind IN ('batch', 'test')),
+        applied_at TEXT NOT NULL,
+        seed TEXT,
+        settings TEXT NOT NULL
+    );
+    CREATE TABLE batch_items (
+        batch_id TEXT NOT NULL REFERENCES batches(id),
+        slot_id TEXT NOT NULL,
+        question_id TEXT NOT NULL REFERENCES questions(id),
+        revision INTEGER NOT NULL,
+        PRIMARY KEY (batch_id, slot_id)
+    );
+    CREATE TABLE applications (
+        question_id TEXT PRIMARY KEY REFERENCES questions(id),
+        count INTEGER NOT NULL,
+        last_applied_at TEXT NOT NULL,
+        last_removed_at TEXT
+    );
+    """,
 )
 
 
@@ -388,6 +410,62 @@ class LibraryStore:
     def corrections(self) -> list[dict]:
         """Every correction, current or stale (its original no longer installed)."""
         return [self._summary(row) for row in self._current_rows(kind="correction")]
+
+    # History -----------------------------------------------------------------------------------
+
+    def record_applied(self, entered: dict[str, str], left: list[str], *, kind: str, seed: str | None = None,
+                       settings: dict | None = None) -> str | None:
+        """Record what an apply confirmed: questions that entered positions and those that left the game.
+
+        Called only after the installation was written; a preview, a cancel or a failure records nothing.
+        """
+        now = _now()
+        batch_id = str(uuid4()) if entered else None
+        with self._transaction() as db:
+            if batch_id:
+                db.execute(
+                    "INSERT INTO batches (id, kind, applied_at, seed, settings) VALUES (?, ?, ?, ?, ?)",
+                    (batch_id, kind, now, seed, json.dumps(settings or {}, ensure_ascii=False)),
+                )
+            for slot_id, question_id in entered.items():
+                revision = db.execute("SELECT current_revision FROM questions WHERE id = ?", (question_id,)).fetchone()
+                if revision is None:
+                    raise LibraryError("Pergunta aplicada não encontrada na biblioteca.")
+                db.execute(
+                    "INSERT INTO batch_items (batch_id, slot_id, question_id, revision) VALUES (?, ?, ?, ?)",
+                    (batch_id, slot_id, question_id, revision[0]),
+                )
+                db.execute(
+                    "INSERT INTO applications (question_id, count, last_applied_at) VALUES (?, 1, ?)"
+                    " ON CONFLICT (question_id) DO UPDATE SET count = count + 1, last_applied_at = excluded.last_applied_at",
+                    (question_id, now),
+                )
+            for question_id in left:
+                db.execute("UPDATE applications SET last_removed_at = ? WHERE question_id = ?", (now, question_id))
+        return batch_id
+
+    def application_stats(self) -> dict[str, dict]:
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM applications").fetchall()
+        return {
+            row["question_id"]: {"count": row["count"], "lastAppliedAt": row["last_applied_at"], "lastRemovedAt": row["last_removed_at"]}
+            for row in rows
+        }
+
+    def batches(self, limit: int = 50) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM batches ORDER BY applied_at DESC, id LIMIT ?", (limit,)).fetchall()
+            items = self._db.execute("SELECT * FROM batch_items").fetchall()
+        by_batch: dict[str, list] = {}
+        for item in items:
+            by_batch.setdefault(item["batch_id"], []).append(
+                {"position": item["slot_id"], "question": item["question_id"], "revision": item["revision"]}
+            )
+        return [
+            {"id": row["id"], "kind": row["kind"], "appliedAt": row["applied_at"], "seed": row["seed"],
+             "settings": json.loads(row["settings"]), "items": sorted(by_batch.get(row["id"], []), key=lambda i: i["position"])}
+            for row in rows
+        ]
 
     def _set_status(self, question_id: str, status: str) -> dict:
         with self._transaction() as db:

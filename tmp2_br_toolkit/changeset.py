@@ -136,19 +136,38 @@ def _finish(slots: list[SlotMap], current: dict, edits: dict, whole: dict) -> tu
     )
 
 
-def build_batch(root: Path, placements: list[Placement]) -> ChangeSet:
-    """Prepare, in one set of file changes, every question going into its position.
+def build_batch(
+    root: Path,
+    placements: list[Placement],
+    restore: list[SlotMap] = (),
+    original: Callable[[str], bytes] | None = None,
+) -> ChangeSet:
+    """Prepare, in one set of file changes, every question going into its position and every
+    position in ``restore`` going back to its original content (read with ``original``).
 
     Positions usually share the catalog, so all their edits are patched into it at once.
     """
-    if not placements:
+    restore = list(restore)
+    if not placements and not restore:
         raise ValueError("Nenhuma posição na troca.")
-    slots = [placement.slot for placement in placements]
+    if restore and original is None:
+        raise ValueError("Restaurar posições exige os arquivos originais.")
+    slots = [placement.slot for placement in placements] + restore
     _unique_slots(slots)
     current = _current_files(root, slots)
     edits: dict[str, dict[JsonPath, Scalar]] = {path: {} for path in current}
     clips_by_path: dict[str, bytes] = {}
     plans = []
+    restored = {}
+    for slot in restore:
+        values = _slot_values(slot, original(slot.catalog.path))
+        if len(values) != len(_slot_values(slot, current[slot.catalog.path])):
+            raise ValueError(f"Posição {slot.id}: o catálogo atual não tem a mesma estrutura do original.")
+        edits[slot.catalog.path].update(values)
+        restored[slot.id] = values
+        for ref in slot.files:
+            if ref.path != slot.catalog.path:
+                clips_by_path[ref.path] = original(ref.path)
 
     for placement in placements:
         slot, question, audio = placement.slot, placement.question, placement.audio
@@ -186,9 +205,13 @@ def build_batch(root: Path, placements: list[Placement]) -> ChangeSet:
 
     changes = _finish(slots, current, edits, clips_by_path)
     question_ids = {p.slot.id: _text(p.question.get("id"), "Identificador da pergunta") for p in placements}
-    changeset = ChangeSet(question_ids, changes)
+    changeset = ChangeSet({**question_ids, **dict.fromkeys(restored)}, changes)
     for slot, expected in plans:
         _verify(changeset, slot, current, *expected)
+    planned = {**current, **{change.path: change.data for change in changeset.changes}}
+    for slot in restore:
+        if _slot_values(slot, planned[slot.catalog.path]) != restored[slot.id]:
+            raise RuntimeError(f"A restauração planejada da posição {slot.id} não confere.")
     return changeset
 
 
@@ -218,27 +241,7 @@ def build_revert(root: Path, slots: list[SlotMap], original: Callable[[str], byt
     """
     if not slots:
         raise ValueError("Nenhuma posição para desfazer.")
-    _unique_slots(slots)
-    current = _current_files(root, slots)
-    edits: dict[str, dict[JsonPath, Scalar]] = {path: {} for path in current}
-    whole: dict[str, bytes] = {}
-    expected = {}
-    for slot in slots:
-        values = _slot_values(slot, original(slot.catalog.path))
-        if len(values) != len(_slot_values(slot, current[slot.catalog.path])):
-            raise ValueError(f"Posição {slot.id}: o catálogo atual não tem a mesma estrutura do original.")
-        edits[slot.catalog.path].update(values)
-        expected[slot.id] = values
-        for ref in slot.files:
-            if ref.path != slot.catalog.path:
-                whole[ref.path] = original(ref.path)
-
-    changeset = ChangeSet(dict.fromkeys(slot.id for slot in slots), _finish(slots, current, edits, whole))
-    planned = {**current, **{change.path: change.data for change in changeset.changes}}
-    for slot in slots:
-        if _slot_values(slot, planned[slot.catalog.path]) != expected[slot.id]:
-            raise RuntimeError(f"A restauração planejada da posição {slot.id} não confere.")
-    return changeset
+    return build_batch(root, [], slots, original)
 
 
 def _verify(changeset: ChangeSet, slot: SlotMap, current: dict, prompt, options, correct, scripts) -> None:

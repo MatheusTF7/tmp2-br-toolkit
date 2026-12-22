@@ -138,9 +138,9 @@ Tudo isso com histórico, recuperação após falha e um executável distribuív
 - Editar uma pergunta aprovada a devolve a rascunho e zera a revisão factual. A escuta continua valendo enquanto a fala não mudar.
 - Pendente: a interface registrar a escuta quando o player tocar até o fim.
 
-**Jobs em segundo plano**
+**Jobs em segundo plano** (concluído na v0.6)
 
-- Executor com fila, progresso enviado por evento (`evaluate_js`) e cancelamento.
+- A geração de áudios do lote roda numa thread, com progresso consultado pela interface e cancelamento.
 - A voz é carregada uma vez e reutilizada.
 
 **Cache de áudio em arquivo** (concluído no backend)
@@ -162,7 +162,6 @@ Tudo isso com histórico, recuperação após falha e um executável distribuív
 
 **Pendente na v0.4**
 
-- Jobs em segundo plano com progresso e cancelamento, necessários para gerar áudios em lote. Hoje cada síntese leva cerca de 0,2 s e roda dentro da chamada.
 - A prévia do Mix Shuffle ainda recebe os áudios em base64. Pode passar a usar a URL do cache, como a Biblioteca.
 
 ## v0.5: Fix Questions (Fase 2) (concluído)
@@ -188,36 +187,36 @@ Tudo isso com histórico, recuperação após falha e um executável distribuív
 - Sugestões automáticas de texto (por exemplo, uma alternativa nova para substituir a repetida) dependem do gerador local da v0.9. Por enquanto, a sugestão é o original com o gabarito mantido quando ele não é ambíguo.
 - Ouvir o áudio original na tela do Fix Questions.
 
-## v0.6: Mix Shuffle em lote (Fase 3)
+## v0.6: Mix Shuffle em lote (Fase 3) (concluído)
 
 **`shuffle.py` como função pura**
 
-- Entrada: candidatas, histórico, filtros, tamanho e semente. Saída: o lote.
-- Prioridades:
-  1. nunca aplicadas, com as recém-adicionadas primeiro;
-  2. menos aplicadas;
-  3. há mais tempo fora do jogo.
-- Sorteio sem reposição.
-- Se faltarem candidatas, mostra o déficit e oferece duas saídas: um lote menor ou relaxar o intervalo de repetição.
-- Bem coberto por testes.
+- Entrada: candidatas (com aplicações, última saída e se estão no jogo), posições, filtros, tamanho, intervalo de repetição e semente. Saída: o lote, o déficit, quantas ficaram de fora pelo intervalo e os motivos de exclusão. As mesmas entradas com a mesma semente dão o mesmo lote.
+- Prioridades: nunca aplicadas, as mais novas primeiro; menos aplicadas; há mais tempo fora do jogo. Empates pela semente.
+- Sorteio sem reposição, uma pergunta por posição, só em posições com o mesmo número de alternativas. A introdução da posição é sempre gerada para a pergunta nova, na mesma troca.
+- Se faltarem candidatas, o lote fica menor e a prévia explica o déficit. Um botão flexibiliza o intervalo e sorteia de novo com a mesma semente.
 
-**Compatibilidade**
+**Base e lote anterior** (`batch.py`)
 
-- Só entram posições com o mesmo número de alternativas.
-- Se a posição tiver introdução, a introdução nova vai sempre no mesmo changeset.
+- `plan_batch` calcula o estado que cada posição deve atingir e devolve só o que muda. Posições do lote anterior que o sorteio não reaproveita voltam à base: o original, ou a correção aprovada se a opção estiver marcada (ou se ela já estava instalada). As correções aprovadas podem entrar no mesmo lote.
+- `build_batch` passou a aceitar, na mesma troca, perguntas novas e posições que voltam ao original.
 
 **Fluxo**
 
 1. Configurar.
-2. Sortear.
-3. Ver a prévia: entram, saem e ficam preservadas.
-4. Gerar os áudios pendentes (job).
-5. Aplicar.
+2. Sortear: a prévia mostra o que entra, o que sai e o que fica preservado. Nada é gravado.
+3. Gerar os áudios pendentes num job em segundo plano, com progresso (consulta a cada 250 ms) e cancelamento. Os clipes ficam no cache, e um job cancelado não perde os prontos.
+4. Aplicar exatamente o lote da prévia. Se a instalação ou alguma pergunta mudou depois do sorteio, a aplicação é recusada.
 
-**Base e histórico**
+**Histórico** (migração 3: `batches`, `batch_items`, `applications`)
 
-- A base é sempre o original mais as correções escolhidas. O lote anterior é substituído.
-- O histórico só é gravado depois da aplicação completa. Prévia, cancelamento e falha não consomem perguntas.
+- Gravado só depois da aplicação completa, para qualquer gravação: lote, troca de teste, correção, desfazer ou restaurar. Cada lote guarda a data, a semente, os filtros e a revisão de cada pergunta por posição. `applications` guarda a quantidade de aplicações, a última aplicação e a última saída do jogo.
+- Prévia, cancelamento e falha não consomem perguntas. Restaurar os originais registra a saída das perguntas, mas não apaga o histórico.
+
+**Medições e correções**
+
+- Na instalação de teste, com as 5 perguntas do catálogo inicial aprovadas numa biblioteca temporária, sortear um lote de 5 leva 0,11 s.
+- O teste de ponta a ponta revelou uma condição de corrida: as primeiras chamadas da interface chegam ao mesmo tempo, e duas podiam abrir e migrar a biblioteca em paralelo. A abertura da biblioteca e a descoberta agora ficam atrás de uma trava. Um teste com 8 chamadas simultâneas falha 10 de 10 vezes sem a trava e passa com ela.
 
 ## v0.7: Histórico e recuperação
 

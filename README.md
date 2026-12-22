@@ -6,7 +6,7 @@ Plano de retomada de 21/12/2026 · Nome do repositório `tmp2-br-toolkit`
 
 Criar uma ferramenta local para revisar e renovar as perguntas de Trivia Murder Party 2 em português brasileiro. O jogador escolhe uma lista e o tamanho do lote. O programa sorteia perguntas aprovadas, mostra o que vai mudar e, mediante confirmação, substitui apenas posições compatíveis. O catálogo do programa pode crescer sem aumentar o número de posições do jogo.
 
-**Estado atual** — Fase 1, prova controlada. A janela desktop lê e salva o inventário local e mostra as posições do TMP2 em PT-BR com vínculos reconhecidos entre catálogo, pergunta, gabarito e áudio. A prévia gera a narração e a introdução localmente e, com confirmação explícita, aplica a troca de uma pergunta e restaura os originais. O Fix Questions encontra problemas nas perguntas originais e aplica correções aprovadas em várias posições de uma vez. O plano até a v1 está em [docs/plano-v1.md](docs/plano-v1.md).
+**Estado atual** — Fase 1, prova controlada. A janela desktop lê e salva o inventário local e mostra as posições do TMP2 em PT-BR com vínculos reconhecidos entre catálogo, pergunta, gabarito e áudio. A prévia gera a narração e a introdução localmente e, com confirmação explícita, aplica a troca de uma pergunta e restaura os originais. O Fix Questions encontra problemas nas perguntas originais e aplica correções aprovadas em várias posições de uma vez. O Mix Shuffle sorteia lotes de perguntas aprovadas, gera os áudios em segundo plano e registra o histórico de cada lote aplicado. O plano até a v1 está em [docs/plano-v1.md](docs/plano-v1.md).
 
 ## Executar no Windows
 
@@ -47,6 +47,16 @@ Se a posição tiver introdução, a prévia gera e oferece os dois áudios sepa
 2. Clique em **Aplicar troca de teste**, feche o jogo, marque **O jogo está fechado** e clique em **Confirmar e aplicar**. A troca usa exatamente os áudios ouvidos na prévia.
 3. Antes de gravar, o aplicativo confere se o jogo está aberto e se os arquivos mudaram desde a leitura. Os originais ficam guardados em `%LOCALAPPDATA%\TMP2 BR Toolkit\backups`. Se a gravação falhar, os arquivos voltam ao estado anterior.
 4. Em **Instalação**, o cartão **Trocas na instalação** lista as posições alteradas. **Restaurar originais** devolve os arquivos e confere cada um byte a byte. O menu lateral indica se o jogo está original ou com trocas aplicadas.
+
+### Sortear e aplicar um lote (Mix Shuffle)
+
+1. Em **Mix Shuffle**, escolha o tamanho do lote e, se quiser, tema, dificuldade, intervalo de repetição e semente. Deixe a semente vazia para um sorteio novo, ou repita uma semente para reproduzir o mesmo lote com as mesmas entradas.
+2. Clique em **Sortear**. A prévia mostra, por posição, o que sai e o que entra, as posições do lote anterior que voltam à base (o original ou a correção aprovada) e quantas ficam preservadas. Nada é gravado nem entra no histórico nesta etapa.
+3. Se faltarem perguntas, a prévia explica o motivo: filtros, perguntas já no jogo ou que saíram há pouco. O lote fica menor, ou você pode **flexibilizar o intervalo e sortear de novo**.
+4. **Gerar áudios** sintetiza em segundo plano as narrações e introduções que ainda não estão no cache, com progresso e **Cancelar geração**. Os áudios prontos ficam no cache.
+5. **Aplicar lote** grava tudo de uma vez, com a mesma confirmação e recuperação da troca de teste. O lote novo substitui o anterior. Só depois da gravação completa a toolkit registra o lote (data, semente, filtros, perguntas e revisões) e atualiza a quantidade de aplicações e a última saída de cada pergunta. **Restaurar originais** não apaga o histórico.
+
+A prioridade do sorteio é: perguntas nunca aplicadas (as mais novas primeiro), depois as aplicadas menos vezes e, por fim, as que estão há mais tempo fora do jogo. Empates são decididos pela semente. A troca de teste de uma posição continua disponível no mesmo cartão de antes.
 
 ### Corrigir perguntas do jogo (Fix Questions)
 

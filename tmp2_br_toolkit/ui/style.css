@@ -349,6 +349,12 @@ button.link:enabled:hover { background: none; color: var(--stamp); }
 .severity-info { color: var(--secondary); }
 #fix-stale-list { margin: 6px 0 0; padding-left: 23px; }
 
+.batch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; margin-top: 16px; }
+#batch-form .actions { margin-top: 14px; }
+#batch-progress { width: 100%; margin-top: 12px; accent-color: var(--stamp); }
+#batch-rows .kind { display: block; color: var(--secondary); font-size: .82rem; }
+#batch-summary { font-weight: 600; }
+
 @container (max-width: 570px) {
   #comparison, #preview-choices, .filters, .field-row, .fix-compare { grid-template-columns: 1fr; }
 }

@@ -11,6 +11,7 @@
   <script src="library.js" defer></script>
   <script src="shuffle.js" defer></script>
   <script src="fixes.js" defer></script>
+  <script src="batch.js" defer></script>
   <script src="voice-models.js" defer></script>
   <script src="apply.js" defer></script>
 </head>
@@ -210,10 +211,71 @@
     <div id="shuffle-page" class="page" data-screen="shuffle" hidden>
     <header class="page-header">
       <h1 tabindex="-1">Mix Shuffle</h1>
-      <p>Compare uma pergunta aprovada da Biblioteca com uma posição da instalação e faça uma troca de teste.</p>
+      <p>Sorteie um lote de perguntas aprovadas para as posições do jogo, confira o que entra e o que sai e aplique de uma vez. O lote novo substitui o anterior.</p>
     </header>
+    <section id="batch" class="card" aria-labelledby="batch-title">
+      <h2 id="batch-title">Lote</h2>
+      <p id="batch-intro" role="status" aria-live="polite">Leia a instalação e aprove perguntas na Biblioteca para sortear um lote.</p>
+      <form id="batch-form" novalidate>
+        <div class="batch-grid">
+          <label class="field">Tamanho do lote <input id="batch-size" type="number" min="1" step="1" value="10"></label>
+          <label class="field">Tema <select id="batch-topic"><option value="">Todos</option></select></label>
+          <label class="field">Dificuldade
+            <select id="batch-difficulty">
+              <option value="">Todas</option>
+              <option value="facil">Fácil</option>
+              <option value="media">Média</option>
+              <option value="dificil">Difícil</option>
+            </select>
+          </label>
+          <label class="field">Intervalo de repetição (dias) <input id="batch-repeat" type="number" min="0" step="1" value="30"></label>
+          <label class="field">Semente <input id="batch-seed" placeholder="Aleatória" autocomplete="off"></label>
+        </div>
+        <label class="check"><input id="batch-corrections" type="checkbox" checked> Aplicar também as correções aprovadas do Fix Questions</label>
+        <label class="check"><input id="batch-active" type="checkbox"> Permitir perguntas que já estão no jogo</label>
+        <label class="check"><input id="batch-relax" type="checkbox"> Flexibilizar o intervalo de repetição</label>
+        <div class="actions">
+          <button id="batch-draw" class="primary" type="submit" disabled>Sortear</button>
+        </div>
+      </form>
+      <p id="batch-status" role="status" aria-live="polite"></p>
+      <div id="batch-result" hidden>
+        <p id="batch-summary"></p>
+        <div id="batch-deficit" class="notice" hidden>
+          <p id="batch-deficit-text"></p>
+          <div class="actions tight">
+            <button id="batch-relax-again" type="button" hidden>Flexibilizar o intervalo e sortear de novo</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="batch-table" class="data-table">
+            <thead>
+              <tr><th scope="col">Posição</th><th scope="col">Sai</th><th scope="col">Entra</th></tr>
+            </thead>
+            <tbody id="batch-rows"></tbody>
+          </table>
+        </div>
+        <div class="actions">
+          <button id="batch-audio" type="button">Gerar áudios</button>
+          <button id="batch-audio-cancel" type="button" hidden>Cancelar geração</button>
+          <button id="batch-apply-start" class="primary" type="button" disabled>Aplicar lote</button>
+        </div>
+        <progress id="batch-progress" max="1" value="0" hidden></progress>
+        <p id="batch-audio-status" role="status" aria-live="polite"></p>
+        <div id="batch-confirm" class="confirm" hidden>
+          <p id="batch-confirm-text"></p>
+          <p id="batch-copy-warning" class="notice" hidden>Esta pasta não contém o executável do jogo. Se for uma cópia, o lote não aparece no jogo.</p>
+          <label class="check"><input id="batch-closed" type="checkbox"> O jogo está fechado.</label>
+          <div class="actions">
+            <button id="batch-confirm-button" class="primary" type="button" disabled>Confirmar e aplicar</button>
+            <button id="batch-cancel" type="button">Cancelar</button>
+          </div>
+        </div>
+      </div>
+      <p id="batch-apply-status" role="status" aria-live="polite"></p>
+    </section>
     <section id="preview" class="card" aria-labelledby="preview-title">
-      <h2 id="preview-title">Prévia de troca</h2>
+      <h2 id="preview-title">Troca de teste de uma posição</h2>
       <p id="preview-status" role="status" aria-live="polite"></p>
       <details id="blocked-positions" hidden>
         <summary>Posições bloqueadas</summary>
