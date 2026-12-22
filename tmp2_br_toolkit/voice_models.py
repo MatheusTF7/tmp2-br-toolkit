@@ -25,6 +25,12 @@ class VoiceModel:
     url: str
     files: tuple[ModelFile, ...]
 
+    @property
+    def identity(self) -> str:
+        """Name plus weights hash: changes whenever the voice would sound different."""
+        weights = next(file for file in self.files if file.name.endswith(".onnx"))
+        return f"{self.key}:{weights.sha256[:16]}"
+
 
 FABER = VoiceModel(
     key="pt_BR-faber-medium",

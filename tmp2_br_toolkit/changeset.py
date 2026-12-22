@@ -6,7 +6,6 @@ and to know which state a later restore should expect.
 """
 
 import json
-import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,6 +14,7 @@ from .inventory import listed_file
 from .json_patch import JsonPath, Scalar, detect_style, patch_json
 from .local_question_reader import FileRef, SlotMap, TrackMap
 from .narration import introduction_script
+from .questions import normalized_text
 from .safe_files import sha256
 
 
@@ -56,10 +56,6 @@ class ChangeSet:
     def applied(self) -> dict[str, str]:
         """The hash each file will have once applied: what a restore should expect."""
         return {change.path: change.sha256 for change in self.changes}
-
-
-def _normalized(text: str) -> str:
-    return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
 
 
 def _text(value, label: str) -> str:
@@ -108,7 +104,7 @@ def build_changeset(root: Path, slot: SlotMap, question: dict, audio: dict[str, 
     correct = question.get("correctIndex")
     if len(options) != len(row[slot.options_key]):
         raise ValueError("A pergunta tem um número de alternativas diferente da posição.")
-    if len({_normalized(option) for option in options}) != len(options):
+    if len({normalized_text(option) for option in options}) != len(options):
         raise ValueError("A pergunta tem alternativas visualmente repetidas.")
     if type(correct) is not int or not 0 <= correct < len(options):
         raise ValueError("Gabarito inválido.")

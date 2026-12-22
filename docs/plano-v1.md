@@ -123,26 +123,32 @@ Tudo isso com histórico, recuperação após falha e um executável distribuív
 
 ## v0.4: Infraestrutura de lote e biblioteca persistente (início da Fase 2)
 
-**`store.py` com SQLite em `%LOCALAPPDATA%`**
+**`store.py` com SQLite em `%LOCALAPPDATA%`** (concluído)
 
-- Migrações via `user_version`.
-- Tabelas: `questions` (UUID interno estável), `revisions`, `audio_assets`, `batches`, `batch_items`, `applications`, `fixes`, `snapshots`.
+- Migrações via `user_version`. Uma biblioteca criada por uma versão mais nova da toolkit é recusada.
+- Tabelas atuais: `questions` (UUID interno estável, `external_id` do catálogo JSON), `revisions` (uma por mudança de conteúdo, com origem e revisão factual) e `listenings` (escuta por hash do roteiro e voz).
+- As tabelas de lotes, aplicações e correções entram como migrações na v0.6/v0.7, quando o formato delas estiver definido.
+- `questions.py` concentra a validação do conteúdo e a busca de enunciados parecidos, usadas pela importação, pelo editor e pela troca.
+- Importar e exportar usam o formato de catálogo `schemaVersion 1`. Os campos `difficulty` e `notes` são opcionais e ignorados por leitores antigos, então não foi preciso criar uma versão 2.
 
-**Fluxo de status**
+**Fluxo de status** (concluído no backend)
 
-- `rascunho → aprovada → arquivada`.
-- Aprovar exige revisão factual marcada e áudio gerado e **ouvido**: a interface registra que o player tocou até o fim.
+- `rascunho → aprovada → arquivada`, com reabertura.
+- Aprovar exige a revisão factual marcada na revisão atual e a narração **ouvida**. Se a pergunta tiver uma `introductionScript` própria, a introdução também precisa ter sido ouvida.
+- Editar uma pergunta aprovada a devolve a rascunho e zera a revisão factual. A escuta continua valendo enquanto a fala não mudar.
+- Pendente: a interface registrar a escuta quando o player tocar até o fim.
 
 **Jobs em segundo plano**
 
 - Executor com fila, progresso enviado por evento (`evaluate_js`) e cancelamento.
 - A voz é carregada uma vez e reutilizada.
 
-**Cache de áudio em arquivo**
+**Cache de áudio em arquivo** (concluído no backend)
 
-- Chave: `sha256(roteiro, voz e hash do modelo, filtro, formato alvo)`.
-- A interface recebe a URL local em vez de base64.
-- Uma edição na fala gera uma chave nova, então o cache se invalida sozinho.
+- `audio_cache.py`: a chave é `sha256(roteiro, identidade da voz, filtro, formato alvo)`. A identidade da voz é `chave:hash dos pesos`.
+- Uma edição na fala gera uma chave nova, então o cache se invalida sozinho. Um arquivo danificado é descartado e sintetizado de novo. Limpar o cache só remove clipes.
+- A API desktop carrega cada voz uma vez por sessão e consulta o cache antes de sintetizar. Na máquina local: cerca de 0,8 s para carregar a voz, 0,2 s por síntese e 6 ms quando o clipe vem do cache.
+- Pendente: a interface receber a URL local em vez de base64.
 
 **Biblioteca na interface**
 

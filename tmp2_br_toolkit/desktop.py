@@ -8,6 +8,7 @@ import webview
 
 from .appearance import load_appearance, save_appearance
 from .apply import ApplyError, GameRunningError, Installer
+from .audio_cache import AudioCache
 from .backup import BackupError, DivergedError
 from .changeset import StaleError, build_changeset
 from .game_process import game_directories
@@ -19,7 +20,7 @@ from .inventory import (
     resolve_folder,
 )
 from .local_question_reader import discover_installation
-from .narration import NarrationGenerator, introduction_script
+from .narration import VOICE_FILTER, NarrationGenerator, introduction_script
 from .question_preview import (
     BUNDLED_CATALOG,
     build_preview,
@@ -38,6 +39,17 @@ class InstallationApi:
         self._discovery = None
         self._generated = None
         self._voices = VoiceLibrary(self._state_path.parent / "models")
+        self._audio_cache = AudioCache(self._state_path.parent / "cache" / "audio", VOICE_FILTER)
+        self._generators = {}
+
+    def _generator(self, manager) -> NarrationGenerator:
+        """Load each voice once per session; loading the model takes seconds."""
+        key = manager.model.key
+        if key not in self._generators:
+            self._generators[key] = NarrationGenerator(
+                manager.installed_model_path(), cache=self._audio_cache, voice_id=manager.model.identity
+            )
+        return self._generators[key]
 
     def get_appearance(self):
         return load_appearance(self._state_path.with_name("appearance.json"))
@@ -56,6 +68,7 @@ class InstallationApi:
         return self.get_voice_models()
 
     def remove_voice_model(self, key):
+        self._generators.pop(key, None)
         self._voices.remove(key)
         return self.get_voice_models()
 
@@ -68,7 +81,7 @@ class InstallationApi:
 
     def preview_voice_model(self, key):
         try:
-            generator = NarrationGenerator(self._voices.model(key).installed_model_path())
+            generator = self._generator(self._voices.model(key))
             return generator.sample()
         except (OSError, RuntimeError, ValueError) as error:
             return {"error": str(error)}
@@ -221,7 +234,7 @@ class InstallationApi:
             return preview
         try:
             voice = self._voices.active_model()
-            generator = NarrationGenerator(voice.installed_model_path())
+            generator = self._generator(voice)
             clips = generator.generate(preview)
         except (OSError, RuntimeError, ValueError, SubprocessError) as error:
             return {"error": str(error)}

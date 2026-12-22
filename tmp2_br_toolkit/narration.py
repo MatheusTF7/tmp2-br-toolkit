@@ -22,7 +22,10 @@ def introduction_script(question: dict) -> str:
 
 
 class NarrationGenerator:
-    def __init__(self, model_path: Path):
+    _cache = None
+    _voice_id = None
+
+    def __init__(self, model_path: Path, *, cache=None, voice_id: str | None = None):
         try:
             from imageio_ffmpeg import get_ffmpeg_exe
             from piper_tts import PiperVoice
@@ -31,6 +34,10 @@ class NarrationGenerator:
 
         self._ffmpeg = get_ffmpeg_exe()
         self._voice = PiperVoice.load(model_path)
+        if cache is not None and not voice_id:
+            raise ValueError("O cache de áudio precisa da identidade da voz.")
+        self._cache = cache
+        self._voice_id = voice_id
 
     def _synthesize_wav(self, script: str) -> bytes:
         source = io.BytesIO()
@@ -45,6 +52,11 @@ class NarrationGenerator:
 
     def synthesize(self, script: str, target: AudioFormat) -> bytes:
         """Narrate ``script`` with the ambience filter and encode it exactly as ``target``."""
+        if self._cache is not None:
+            return self._cache.get_or_create(script, self._voice_id, target, self._encode)
+        return self._encode(script, target)
+
+    def _encode(self, script: str, target: AudioFormat) -> bytes:
         pcm_format = PCM_FORMATS.get(target.sample_width)
         if target.media_type == "audio/ogg":
             encoding = ["-codec:a", "libvorbis", "-q:a", "4", "-f", "ogg"]

@@ -2,11 +2,11 @@
 
 import base64
 import json
-import unicodedata
 from pathlib import Path
 
 from .inventory import listed_file
 from .local_question_reader import discover_local_position
+from .questions import normalized_text
 
 BUNDLED_CATALOG = Path(__file__).with_name("catalogo-inicial.json")
 
@@ -31,7 +31,7 @@ def _text(data: dict, field: str) -> str:
 
 
 def _validate_options(options: list[str]) -> None:
-    normalized = {" ".join(unicodedata.normalize("NFKC", text).casefold().split()) for text in options}
+    normalized = {normalized_text(text) for text in options}
     if len(options) < 2 or len(normalized) != len(options):
         raise ValueError("A pergunta precisa de pelo menos duas alternativas distintas.")
 
